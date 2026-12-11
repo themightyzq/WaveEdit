@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "PreviewStopWatcher.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <optional>
 
@@ -102,6 +103,13 @@ private:
     bool m_isPreviewPlaying;                 // Track preview playback state for toggle
     int64_t m_selectionStart;                // Start sample of selection
     int64_t m_selectionEnd;                  // End sample of selection
+
+    /** Stop preview playback and reset the Preview/Bypass buttons. */
+    void stopPreviewPlayback();
+
+    // Keeps the Preview button and engine in step when playback stops elsewhere.
+    // Last member: destroyed (and stopped) first.
+    PreviewStopWatcher m_previewStopWatcher;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GainDialog)
 };

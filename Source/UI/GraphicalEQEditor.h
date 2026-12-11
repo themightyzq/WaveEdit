@@ -16,6 +16,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "PreviewStopWatcher.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 #include "../DSP/DynamicParametricEQ.h"
@@ -352,6 +353,13 @@ private:
 
     // DynamicParametricEQ instance for accurate frequency response calculation
     std::unique_ptr<DynamicParametricEQ> m_eqProcessor;
+
+    /** Stop preview playback and reset the Preview/Bypass buttons. */
+    void stopPreviewPlayback();
+
+    // Keeps the Preview button and engine in step when playback stops elsewhere.
+    // Last member: destroyed (and stopped) first.
+    PreviewStopWatcher m_previewStopWatcher;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GraphicalEQEditor)
 };

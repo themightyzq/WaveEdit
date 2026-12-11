@@ -58,6 +58,11 @@ OfflinePluginDialog::OfflinePluginDialog(AudioEngine* audioEngine,
       m_isPreviewActive(false),
       m_isPreviewPlaying(false)
 {
+    m_previewStopWatcher.isPreviewActive    = [this] { return m_isPreviewPlaying; };
+    m_previewStopWatcher.isEnginePlaying    = [this] { return m_audioEngine != nullptr && m_audioEngine->isPlaying(); };
+    m_previewStopWatcher.onStoppedElsewhere = [this] { disablePreview(); };
+    m_previewStopWatcher.start();
+
     // Title label
     m_titleLabel.setText("Offline Plugin", juce::dontSendNotification);
     m_titleLabel.setFont(juce::FontOptions(18.0f).withStyle("Bold"));

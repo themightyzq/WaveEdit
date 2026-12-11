@@ -24,6 +24,11 @@ GainDialog::GainDialog(AudioEngine* audioEngine, AudioBufferManager* bufferManag
       m_selectionStart(selectionStart),
       m_selectionEnd(selectionEnd)
 {
+    m_previewStopWatcher.isPreviewActive    = [this] { return m_isPreviewPlaying; };
+    m_previewStopWatcher.isEnginePlaying    = [this] { return m_audioEngine != nullptr && m_audioEngine->isPlaying(); };
+    m_previewStopWatcher.onStoppedElsewhere = [this] { stopPreviewPlayback(); };
+    m_previewStopWatcher.start();
+
     // Title label
     m_titleLabel.setFont(waveedit::ui::dialogTitleFont());
     m_titleLabel.setJustificationType(juce::Justification::centred);
@@ -356,16 +361,7 @@ void GainDialog::onPreviewClicked()
     // Toggle behavior: if preview is playing, stop it
     if (m_isPreviewPlaying && m_audioEngine->isPlaying())
     {
-        m_audioEngine->stopSelectionPreview();
-        m_isPreviewPlaying = false;
-        m_isPreviewActive = false;
-        m_previewButton.setButtonText("Preview");
-        m_previewButton.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
-
-        // Disable bypass button when preview stops
-        m_bypassButton.setEnabled(false);
-        m_bypassButton.setButtonText("Bypass");
-        m_bypassButton.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+        stopPreviewPlayback();
         return;
     }
 
@@ -510,4 +506,19 @@ void GainDialog::onBypassClicked()
         m_bypassButton.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
         m_bypassButton.setColour(juce::TextButton::textColourOffId, getLookAndFeel().findColour(juce::TextButton::textColourOffId));
     }
+}
+
+void GainDialog::stopPreviewPlayback()
+{
+    // Shared by the Preview button and the PreviewStopWatcher.
+    m_audioEngine->stopSelectionPreview();
+    m_isPreviewPlaying = false;
+    m_isPreviewActive = false;
+    m_previewButton.setButtonText("Preview");
+    m_previewButton.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+
+    // Disable bypass button when preview stops
+    m_bypassButton.setEnabled(false);
+    m_bypassButton.setButtonText("Bypass");
+    m_bypassButton.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
 }
