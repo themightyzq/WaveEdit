@@ -16,6 +16,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "PreviewStopWatcher.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include "../DSP/HeadTailRecipe.h"
 
@@ -291,6 +292,10 @@ private:
 
     /** Enable or disable all detection controls based on the toggle state. */
     void updateDetectionControlsEnabled();
+
+    // Keeps the Preview button and engine in step when playback stops elsewhere.
+    // Last member: destroyed (and stopped) first.
+    PreviewStopWatcher m_previewStopWatcher;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HeadTailDialog)
 };

@@ -16,6 +16,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "PreviewStopWatcher.h"
 #include <functional>
 #include "../DSP/AudioGenerator.h"
 
@@ -107,6 +108,10 @@ private:
     juce::TextButton m_previewButton;
     juce::TextButton m_generateButton;
     juce::TextButton m_cancelButton;
+
+    // Keeps the Preview button and engine in step when playback stops elsewhere.
+    // Last member: destroyed (and stopped) first.
+    PreviewStopWatcher m_previewStopWatcher;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GenerateDialog)
 };

@@ -57,6 +57,11 @@ GenerateDialog::GenerateDialog(Mode mode,
       m_sampleRate(sampleRate > 0.0 ? sampleRate : 44100.0),
       m_numChannels(juce::jmax(1, numChannels))
 {
+    m_previewStopWatcher.isPreviewActive    = [this] { return m_previewActive; };
+    m_previewStopWatcher.isEnginePlaying    = [this] { return engineUsable() && m_engine->isPlaying(); };
+    m_previewStopWatcher.onStoppedElsewhere = [this] { stopPreview(); };
+    m_previewStopWatcher.start();
+
     jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
 
     const bool isTone = (m_mode == Mode::Tone);
@@ -154,8 +159,9 @@ GenerateDialog::GenerateDialog(Mode mode,
     m_previewButton.setButtonText("Preview");
     m_previewButton.onClick = [this]
     {
-        if (m_previewActive) stopPreview();
-        else                 startPreview();
+        // Stop only if really playing; otherwise one click starts it again.
+        if (m_previewActive && engineUsable() && m_engine->isPlaying()) stopPreview();
+        else                                                            startPreview();
     };
     m_previewButton.setEnabled(engineUsable());
     addAndMakeVisible(m_previewButton);

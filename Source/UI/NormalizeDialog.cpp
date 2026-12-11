@@ -40,6 +40,11 @@ NormalizeDialog::NormalizeDialog(AudioEngine* audioEngine,
     , m_channelMask(channelMask)
     , m_currentPeakDB(0.0f)
 {
+    m_previewStopWatcher.isPreviewActive    = [this] { return m_isPreviewPlaying; };
+    m_previewStopWatcher.isEnginePlaying    = [this] { return m_audioEngine != nullptr && m_audioEngine->isPlaying(); };
+    m_previewStopWatcher.onStoppedElsewhere = [this] { stopPreviewPlayback(); };
+    m_previewStopWatcher.start();
+
     // Title
     m_titleLabel.setText("Normalize", juce::dontSendNotification);
     m_titleLabel.setFont(waveedit::ui::dialogTitleFont());
@@ -384,15 +389,7 @@ void NormalizeDialog::onPreviewClicked()
     // Toggle behavior: if preview is playing, stop it
     if (m_isPreviewPlaying && m_audioEngine->isPlaying())
     {
-        m_audioEngine->stopSelectionPreview();
-        m_isPreviewPlaying = false;
-        m_previewButton.setButtonText("Preview");
-        m_previewButton.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
-
-        // Disable and reset bypass button
-        m_bypassButton.setEnabled(false);
-        m_bypassButton.setButtonText("Bypass");
-        m_bypassButton.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+        stopPreviewPlayback();
         return;
     }
 
@@ -515,4 +512,18 @@ void NormalizeDialog::onBypassClicked()
         m_bypassButton.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
         m_bypassButton.setColour(juce::TextButton::textColourOffId, getLookAndFeel().findColour(juce::TextButton::textColourOffId));
     }
+}
+
+void NormalizeDialog::stopPreviewPlayback()
+{
+    // Shared by the Preview button and the PreviewStopWatcher.
+    m_audioEngine->stopSelectionPreview();
+    m_isPreviewPlaying = false;
+    m_previewButton.setButtonText("Preview");
+    m_previewButton.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+
+    // Disable and reset bypass button
+    m_bypassButton.setEnabled(false);
+    m_bypassButton.setButtonText("Bypass");
+    m_bypassButton.setColour(juce::TextButton::buttonColourId, getLookAndFeel().findColour(juce::TextButton::buttonColourId));
 }

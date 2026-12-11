@@ -220,6 +220,11 @@ HeadTailDialog::HeadTailDialog(const juce::AudioBuffer<float>& audioBuffer,
     , m_audioEngine(audioEngine)
     , m_documentLifeline(documentLifeline)
 {
+    m_previewStopWatcher.isPreviewActive    = [this] { return m_previewActive && ! isTimerRunning(); };
+    m_previewStopWatcher.isEnginePlaying    = [this] { return engineUsable() && m_audioEngine->isPlaying(); };
+    m_previewStopWatcher.onStoppedElsewhere = [this] { stopPreview(); };
+    m_previewStopWatcher.start();
+
     // Accessible name: preserved even when the native title bar hides the
     // in-content header text drawn in paint().
     setTitle("Head & Tail Processing");
@@ -412,7 +417,9 @@ HeadTailDialog::HeadTailDialog(const juce::AudioBuffer<float>& audioBuffer,
     {
         updateOverlay();
         updateSummary();
-        if (m_previewActive)
+        // Stop only if really playing; if it already stopped elsewhere, this
+        // click starts it again (one click, never two).
+        if (m_previewActive && engineUsable() && m_audioEngine->isPlaying())
             stopPreview();
         else
             startPreview();
