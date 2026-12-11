@@ -81,16 +81,51 @@ PluginEditorWindow::ContentComponent::ContentComponent(
     // Update initial state
     updateBypassState();
 
-    // Set size based on editor
+    // Size from the editor's own size; fitToEditor() keeps following it.
     if (m_editor != nullptr)
-    {
-        setSize(juce::jmax(300, m_editor->getWidth()),
-                kToolbarHeight + m_editor->getHeight());
-    }
+        fitToEditor();
     else
-    {
         setSize(400, 300);
-    }
+}
+
+bool PluginEditorWindow::ContentComponent::isEditorResizable() const
+{
+    return m_editor != nullptr && m_editor->isResizable();
+}
+
+void PluginEditorWindow::ContentComponent::fitToEditor()
+{
+    if (m_editor == nullptr)
+        return;
+
+    const juce::ScopedValueSetter<bool> guard(m_fittingToEditor, true);
+    setSize(juce::jmax(kMinWidth, m_editor->getWidth()),
+            kToolbarHeight + m_editor->getHeight());
+    // The DocumentWindow was given this component with resizeToFitContent,
+    // so the window follows this size.
+}
+
+juce::Rectangle<int> PluginEditorWindow::ContentComponent::editorArea() const
+{
+    auto area = getLocalBounds().withTrimmedTop(kToolbarHeight);
+    if (m_editor == nullptr || isEditorResizable())
+        return area;
+
+    // A fixed-size editor keeps its own size: centre it horizontally when the
+    // window is wider (the toolbar needs kMinWidth), top-aligned.
+    const int w = m_editor->getWidth();
+    return { area.getX() + juce::jmax(0, (area.getWidth() - w) / 2), area.getY(),
+             w, m_editor->getHeight() };
+}
+
+void PluginEditorWindow::ContentComponent::childBoundsChanged(juce::Component* child)
+{
+    // Plugins often resize their own view after it opens -- e.g. a first size
+    // reported in Retina pixels, corrected once the view is attached, or a
+    // GUI-size setting. Follow it, so the window never stays at a stale size
+    // with an unpainted area beside the plugin.
+    if (child == m_editor.get() && ! m_fittingToEditor)
+        fitToEditor();
 }
 
 PluginEditorWindow::ContentComponent::~ContentComponent()
@@ -101,6 +136,10 @@ PluginEditorWindow::ContentComponent::~ContentComponent()
 void PluginEditorWindow::ContentComponent::paint(juce::Graphics& g)
 {
     const auto& theme = waveedit::ThemeManager::getInstance().getCurrent();
+
+    // Area around a fixed-size editor (window wider than the plugin, for the
+    // toolbar): paint it rather than leaving it undefined.
+    g.fillAll(theme.panel);
 
     // Toolbar background
     g.setColour(theme.panelAlternate);
@@ -122,10 +161,17 @@ void PluginEditorWindow::ContentComponent::resized()
     m_automationButton.setBounds(toolbar.removeFromLeft(100));
     m_latencyLabel.setBounds(toolbar.removeFromRight(150));
 
-    // Editor fills rest
+    // A resizable editor fills the rest; a fixed-size one keeps its own size.
+    // Forcing a fixed-size plugin view to another size leaves part of it
+    // unpainted (or drawn at the wrong scale) -- that is how Analog Obsession
+    // plugins showed a magenta area beside a half-size GUI.
     if (m_editor != nullptr)
     {
-        m_editor->setBounds(bounds);
+        const juce::ScopedValueSetter<bool> guard(m_fittingToEditor, true);
+        if (isEditorResizable())
+            m_editor->setBounds(bounds);
+        else
+            m_editor->setTopLeftPosition(editorArea().getPosition());
     }
 }
 
@@ -260,7 +306,9 @@ PluginEditorWindow::PluginEditorWindow(PluginChainNode* node,
     m_content = new ContentComponent(*this, std::move(editor));
     setContentOwned(m_content, true);
 
-    setResizable(true, true);
+    // Only plugins that can be resized get a resizable window; dragging a
+    // fixed-size plugin's window bigger would just add empty space.
+    setResizable(m_content->isEditorResizable(), m_content->isEditorResizable());
     setUsingNativeTitleBar(true);
     centreWithSize(getWidth(), getHeight());
 

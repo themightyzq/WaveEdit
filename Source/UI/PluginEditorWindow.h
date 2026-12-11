@@ -129,10 +129,25 @@ private:
         void paint(juce::Graphics& g) override;
         void resized() override;
 
+        /** Follow the plugin's own resizes (see .cpp). */
+        void childBoundsChanged(juce::Component* child) override;
+
         void updateBypassState();
+
+        /** True if the hosted editor can be resized by the host. */
+        bool isEditorResizable() const;
 
     private:
         void showAutomationMenu();
+
+        /** Size this component to the toolbar plus the editor's own size. */
+        void fitToEditor();
+
+        /** Where the editor goes: below the toolbar, centred if narrower. */
+        juce::Rectangle<int> editorArea() const;
+
+        bool m_fittingToEditor = false;
+        static const int kMinWidth = 300;   // room for the toolbar
 
         PluginEditorWindow& m_owner;
         std::unique_ptr<juce::AudioProcessorEditor> m_editor;
