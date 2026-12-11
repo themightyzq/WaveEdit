@@ -102,6 +102,10 @@ public:
     std::function<void(int64_t start, int64_t end,
                        const juce::AudioBuffer<float>& crossfadeEnd)> onSetSamplerLoopRequested;
 
+    /** Callback: is the preview still playing? Lets the dialog notice when
+        playback was stopped elsewhere (Space, the transport...). */
+    std::function<bool()> isPreviewPlaying;
+
 private:
     //==========================================================================
     // Timer (debounce for live preview updates)
@@ -259,6 +263,14 @@ private:
     std::vector<LoopCandidate> m_candidates;   // Last LoopFinder search, best first
     LoopResult  m_previewResult;    // Cached result from last updatePreview()
     bool        m_isPreviewPlaying = false;  // Real-time preview playback state
+
+    /** While previewing, resets the dialog when playback stopped elsewhere. */
+    struct PreviewWatcher : juce::Timer
+    {
+        std::function<void()> onTick;
+        void timerCallback() override { if (onTick) onTick(); }
+    };
+    PreviewWatcher m_previewWatcher;
 
     //==========================================================================
     // Core logic

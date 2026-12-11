@@ -909,26 +909,30 @@ void DSPController::showLoopingToolsDialog(Document* doc, juce::Component* /*par
     // while the dialog is still open (C6 class).
     auto* enginePtr = &doc->getAudioEngine();
     juce::Component::SafePointer<WaveformDisplay> loopLifeline(&waveform);
+    // The standard buffer-preview pair: startBufferPreview() sets up preview
+    // mode, looping and loop points; stopSelectionPreview() undoes all of it.
+    // (Stopping with stop() + setPreviewMode alone left looping and the loop
+    // points on, so normal playback afterwards could loop part of the file.)
+    const double previewOffsetSec = static_cast<double>(selStart) / sampleRate;
     dialog->onPreviewRequested =
-        [enginePtr, loopLifeline](const juce::AudioBuffer<float>& previewBuffer, double sr)
+        [enginePtr, loopLifeline, previewOffsetSec](const juce::AudioBuffer<float>& previewBuffer, double sr)
     {
         if (loopLifeline.getComponent() == nullptr)
             return;   // document closed; engine pointer is dangling
-        int numCh = previewBuffer.getNumChannels();
-        enginePtr->loadPreviewBuffer(previewBuffer, sr, numCh);
-        double loopDuration = static_cast<double>(previewBuffer.getNumSamples()) / sr;
-        enginePtr->setLoopPoints(0.0, loopDuration);
-        enginePtr->setLooping(true);
-        enginePtr->setPreviewMode(PreviewMode::OFFLINE_BUFFER);
-        enginePtr->play();
+        enginePtr->startBufferPreview(previewBuffer, sr, previewBuffer.getNumChannels(),
+                                      true, previewOffsetSec);
     };
 
     dialog->onPreviewStopped = [enginePtr, loopLifeline]()
     {
         if (loopLifeline.getComponent() == nullptr)
             return;
-        enginePtr->stop();
-        enginePtr->setPreviewMode(PreviewMode::DISABLED);
+        enginePtr->stopSelectionPreview();
+    };
+
+    dialog->isPreviewPlaying = [enginePtr, loopLifeline]()
+    {
+        return loopLifeline.getComponent() != nullptr && enginePtr->isPlaying();
     };
 
     // Auto-Find "Select in Editor": show the found loop as the selection.
