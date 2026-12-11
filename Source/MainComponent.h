@@ -24,6 +24,7 @@
 
 #include <juce_gui_extra/juce_gui_extra.h>
 #include <juce_audio_devices/juce_audio_devices.h>
+#include <vector>
 #include "Audio/AudioEngine.h"
 #include "Audio/AudioFileManager.h"
 #include "Audio/AudioBufferManager.h"
@@ -984,6 +985,8 @@ public:
 
     void timerCallback() override
     {
+        refreshMenuStateIfChanged();
+
         auto* doc = getCurrentDocument();
         if (!doc)
         {
@@ -1038,6 +1041,54 @@ public:
             m_fileController.performAutoSave();
         }
     }
+
+    //==============================================================================
+    // Native menu enabled/ticked states (macOS)
+    //
+    // JUCE's macOS menu bar asks for fresh command states each time a menu is
+    // opened only until the menu bar is first rebuilt: menuBarItemsChanged()
+    // then replaces each top-level menu with one that has no update delegate
+    // (juce_MainMenu_mac.mm, updateTopLevelMenu), so from then on every item
+    // keeps the enabled/ticked state it had at the last rebuild. WaveEdit
+    // rebuilt only on document changes, so e.g. Edit > Cut stayed greyed after
+    // making a selection (while Cmd+X, which is evaluated when pressed, worked).
+    //
+    // Fix: a few times a second, compare every command's enabled/ticked state
+    // with the last one pushed to the menu bar, and rebuild only when one
+    // changed. Covers every condition (selection, undo, regions, clipboard,
+    // tabs, view toggles...) without hooking each source of change.
+    void refreshMenuStateIfChanged()
+    {
+       #if JUCE_MAC
+        if (++m_menuStateTick < kMenuStateCheckInterval)
+            return;
+        m_menuStateTick = 0;
+
+        juce::Array<juce::CommandID> ids;
+        getAllCommands(ids);
+
+        std::vector<juce::uint8> state;
+        state.reserve(static_cast<size_t>(ids.size()));
+        for (auto id : ids)
+        {
+            juce::ApplicationCommandInfo info(id);
+            getCommandInfo(id, info);
+            state.push_back(static_cast<juce::uint8>(
+                ((info.flags & juce::ApplicationCommandInfo::isDisabled) != 0 ? 1 : 0)
+                | ((info.flags & juce::ApplicationCommandInfo::isTicked) != 0 ? 2 : 0)));
+        }
+
+        if (state != m_lastMenuState)
+        {
+            m_lastMenuState = std::move(state);
+            m_commandManager.commandStatusChanged();   // rebuilds the native menu
+        }
+       #endif
+    }
+
+    static constexpr int kMenuStateCheckInterval = 5;   // x 50 ms timer = 4 checks a second
+    int m_menuStateTick = 0;
+    std::vector<juce::uint8> m_lastMenuState;
 
     //==============================================================================
     // ApplicationCommandTarget Implementation
