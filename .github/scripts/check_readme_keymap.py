@@ -83,6 +83,7 @@ COMMAND_LABELS: dict[str, str] = {
     "regionSplit": "Split Region",
     "regionCopy": "Copy Regions",
     "regionPaste": "Paste Regions",
+    "regionCreateSamplerLoop": "Create Sampler Loop from Selection",
     "regionDelete": "Delete Region",
     "regionSelectAll": "Select All Regions",
     "regionSelectInverse": "Invert Region Selection",
