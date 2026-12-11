@@ -66,7 +66,11 @@ What it does, beyond basic cut and paste:
   sample libraries) open as regions and are saved back, with the file's root note and key
   range kept. Repitch, Time Stretch and Pitch Shift move loops, regions and markers with
   the audio, and Repitch adjusts its amount by a fraction of a cent so a loop lands on
-  whole samples and still plays seamlessly
+  whole samples and still plays seamlessly. To create one, select the part of the note to loop and choose
+  Region > Create Sampler Loop from Selection (`Shift+L`), tick "Sampler Loop" in a region's
+  right-click menu, or use "Set Sampler Loop" in Looping Tools to keep a found loop (with its
+  crossfade written into the audio before the loop end when it needs one). Loop regions show
+  a loop arrow; save the WAV to embed them
 - Regions and markers, saved as embedded WAV cue and LIST-adtl chunks so they read back in
   Reaper, Wwise, and iZotope RX, plus a region list panel, batch rename, and batch export
   (each region to its own WAV file). FLAC, AIFF, OGG, and MP3 files, and WAVs over 4 GB,
@@ -255,6 +259,8 @@ Linux, read `Cmd` as `Ctrl`. Inside the app, `Cmd+/` opens the shortcut referenc
 | Nudge Region Start | `Cmd+Alt+Left/Right` |
 | Nudge Region End | `Shift+Alt+Left/Right` |
 | Edit Boundaries | Right-click , then Edit Boundaries |
+| Create Sampler Loop from Selection | `Shift+L` |
+| Mark / Unmark Sampler Loop | Right-click , then Sampler Loop |
 
 ### Markers
 | Action | Shortcut |

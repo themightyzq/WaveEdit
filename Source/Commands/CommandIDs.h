@@ -166,6 +166,8 @@ namespace CommandIDs
         regionSplit = 0xB010,  // Cmd+K - Split region at cursor position (moved from Cmd+R to avoid conflict with playbackRecord)
         regionCopy = 0xB011,  // Cmd+Alt+C - Copy region definitions to clipboard
         regionPaste = 0xB012,  // Cmd+Alt+V - Paste regions at cursor position
+        regionCreateSamplerLoop = 0xB013,  // Shift+L - Sampler loop (WAV smpl) from selection
+        regionToggleSamplerLoop = 0xB014,  // Mark/unmark selected region as a sampler loop
 
         // Marker Operations (0xC000 - 0xC0FF) - Phase 3.4
         markerAdd       = 0xC000,  // M - Add marker at cursor position

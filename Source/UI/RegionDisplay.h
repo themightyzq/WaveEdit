@@ -114,6 +114,12 @@ public:
     std::function<void(int regionIndex)> onRegionDeleted;
 
     /**
+     * Callback when the user toggles "Sampler Loop" in the region menu
+     * (marks / unmarks the region as a loop saved in the WAV smpl chunk).
+     */
+    std::function<void(int regionIndex)> onRegionSamplerLoopToggled;
+
+    /**
      * Callback when a region is resized (boundaries changed via drag).
      * Receives both old and new boundaries for undo support.
      */

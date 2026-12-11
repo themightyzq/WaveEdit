@@ -842,6 +842,31 @@ void CommandHandler::getCommandInfo(juce::CommandID commandID,
                 result.setActive(doc && context.hasRegionClipboard);
                 break;
 
+            case CommandIDs::regionCreateSamplerLoop:
+                result.setInfo("Create Sampler Loop from Selection",
+                               "Loop the selection in samplers: saved in the WAV file's smpl chunk",
+                               "Region", 0);
+                if (keyPress.isValid())
+                    result.addDefaultKeypress(keyPress.getKeyCode(), keyPress.getModifiers());
+                result.setActive(doc && doc->getAudioEngine().isFileLoaded()
+                                 && doc->getWaveformDisplay().hasSelection());
+                break;
+
+            case CommandIDs::regionToggleSamplerLoop:
+            {
+                const Region* selected = doc ? doc->getRegionManager().getRegion(
+                                                   doc->getRegionManager().getSelectedRegionIndex())
+                                             : nullptr;
+                result.setInfo("Sampler Loop",
+                               "Mark or unmark the selected region as a sampler loop (saved in the WAV)",
+                               "Region", 0);
+                if (keyPress.isValid())
+                    result.addDefaultKeypress(keyPress.getKeyCode(), keyPress.getModifiers());
+                result.setActive(selected != nullptr);
+                result.setTicked(selected != nullptr && selected->isSamplerLoop());
+                break;
+            }
+
             case CommandIDs::regionShowList:
                 result.setInfo("Show Region List", "Display list of all regions", "Region", 0);
                 if (keyPress.isValid())
@@ -1112,6 +1137,8 @@ bool CommandHandler::isEditingCommand(juce::CommandID commandID)
         CommandIDs::regionMerge,
         CommandIDs::regionSplit,
         CommandIDs::regionPaste,
+        CommandIDs::regionCreateSamplerLoop,
+        CommandIDs::regionToggleSamplerLoop,
         CommandIDs::markerAdd,
         CommandIDs::markerDelete,
         CommandIDs::markerConvertToRegions,

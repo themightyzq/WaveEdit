@@ -166,6 +166,8 @@ void CommandHandler::getAllCommands(juce::Array<juce::CommandID>& commands)
         CommandIDs::regionSplit,
         CommandIDs::regionCopy,
         CommandIDs::regionPaste,
+        CommandIDs::regionCreateSamplerLoop,
+        CommandIDs::regionToggleSamplerLoop,
         // Marker commands (Phase 3.4)
         CommandIDs::markerAdd,
         CommandIDs::markerDelete,
@@ -647,6 +649,16 @@ bool CommandHandler::performCommand(MainComponent& mc,
         case CommandIDs::regionPaste:
             if (!doc) return false;
             mc.m_regionController.pasteRegionsFromClipboard(doc);
+            return true;
+
+        case CommandIDs::regionCreateSamplerLoop:
+            if (!doc) return false;
+            mc.m_regionController.createSamplerLoopFromSelection(doc);
+            return true;
+
+        case CommandIDs::regionToggleSamplerLoop:
+            if (!doc) return false;
+            mc.m_regionController.toggleSamplerLoopOnSelectedRegion(doc);
             return true;
 
         case CommandIDs::regionShowList:

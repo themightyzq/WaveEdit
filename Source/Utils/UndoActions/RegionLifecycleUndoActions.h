@@ -377,6 +377,58 @@ private:
 
 //==============================================================================
 /**
+ * Undoable action for marking a region as a sampler loop (written to the WAV
+ * "smpl" chunk on save) or back to an ordinary region. Types: -1 ordinary,
+ * 0 forward, 1 alternating, 2 backward (see Region::setSamplerLoopType).
+ */
+class SetSamplerLoopUndoAction : public juce::UndoableAction
+{
+public:
+    SetSamplerLoopUndoAction(RegionManager& regionManager,
+                             RegionDisplay& regionDisplay,
+                             int regionIndex,
+                             int newLoopType)
+        : m_regionManager(regionManager),
+          m_regionDisplay(regionDisplay),
+          m_newType(newLoopType)
+    {
+        // Bind to the region's stable ID (H8).
+        if (const Region* region = m_regionManager.getRegion(regionIndex))
+        {
+            m_regionId = region->getId();
+            m_oldType = region->getSamplerLoopType();
+        }
+        m_sizeInUnits = UndoMemory::unitsForBytes(sizeof(*this));
+    }
+
+    bool perform() override { return apply(m_newType); }
+    bool undo() override    { return apply(m_oldType); }
+
+    int getSizeInUnits() override { return m_sizeInUnits; }
+
+private:
+    bool apply(int type)
+    {
+        Region* region = m_regionManager.getRegionById(m_regionId);
+        if (region == nullptr)
+            return false;
+        region->setSamplerLoopType(type);
+        m_regionDisplay.repaint();
+        return true;
+    }
+
+    RegionManager& m_regionManager;
+    RegionDisplay& m_regionDisplay;
+    int64_t m_regionId = -1;
+    int m_oldType = -1;
+    int m_newType = -1;
+    int m_sizeInUnits = 0;  // Fixed at construction; see ctor.
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SetSamplerLoopUndoAction)
+};
+
+//==============================================================================
+/**
  * Undoable batch rename for multiple regions.
  * Stores old and new names for all renamed regions.
  */

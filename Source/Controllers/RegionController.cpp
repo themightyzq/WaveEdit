@@ -27,6 +27,7 @@
 #include "../Utils/AudioUnits.h"
 #include "../Utils/UndoableEdits.h"
 #include "../Utils/UndoActions/RegionUndoActions.h"
+#include "../Utils/SidecarPolicy.h"
 #include "../UI/StripSilenceDialog.h"
 #include "../UI/SidecarNotifications.h"
 #include "../UI/EditRegionBoundariesDialog.h"
@@ -131,6 +132,112 @@ void RegionController::addRegionFromSelection(Document* doc)
     doc->setModified(true);
 
     DBG("Added region: " + regionName);
+}
+
+//==============================================================================
+// Sampler loops
+
+juce::String RegionController::generateUniqueLoopName(const RegionManager& regionManager)
+{
+    for (int n = 1;; ++n)
+    {
+        const juce::String name = "Loop " + juce::String(n);
+        bool used = false;
+        for (int i = 0; i < regionManager.getNumRegions() && !used; ++i)
+            if (const auto* r = regionManager.getRegion(i))
+                used = (r->getName() == name);
+        if (!used)
+            return name;
+    }
+}
+
+int RegionController::addSamplerLoop(Document* doc, int64_t start, int64_t end, bool beginTransaction)
+{
+    if (!doc || end <= start)
+        return -1;
+
+    const int64_t total = doc->getBufferManager().getNumSamples();
+    start = juce::jlimit<int64_t>(0, total, start);
+    end = juce::jlimit<int64_t>(0, total, end);
+    if (end <= start)
+        return -1;
+
+    auto& regions = doc->getRegionManager();
+    const juce::String name = generateUniqueLoopName(regions);
+    Region loop(name, start, end);
+    // Auto colour keeps the region embeddable as a WAV cue (no forced sidecar).
+    loop.setColor(SidecarPolicy::autoRegionColor(regions.getNumRegions()));
+    loop.setSamplerLoopType(0);   // forward
+
+    if (beginTransaction)
+        doc->getUndoManager().beginNewTransaction("Create Sampler Loop: " + name);
+    doc->getUndoManager().perform(new AddRegionUndoAction(regions, doc->getRegionDisplay(), loop));
+    doc->setModified(true);
+
+    for (int i = regions.getNumRegions() - 1; i >= 0; --i)
+        if (const auto* r = regions.getRegion(i))
+            if (r->getId() == loop.getId())
+                return i;
+    return -1;
+}
+
+void RegionController::setSamplerLoop(Document* doc, int regionIndex, bool on)
+{
+    if (!doc)
+        return;
+    const Region* region = doc->getRegionManager().getRegion(regionIndex);
+    if (region == nullptr || region->isSamplerLoop() == on)
+        return;
+
+    doc->getUndoManager().beginNewTransaction(
+        (on ? "Set Sampler Loop: " : "Clear Sampler Loop: ") + region->getName());
+    doc->getUndoManager().perform(new SetSamplerLoopUndoAction(
+        doc->getRegionManager(), doc->getRegionDisplay(), regionIndex, on ? 0 : -1));
+    doc->setModified(true);
+}
+
+bool RegionController::selectedRegionIsSamplerLoop(Document* doc)
+{
+    if (!doc)
+        return false;
+    const auto* r = doc->getRegionManager().getRegion(doc->getRegionManager().getSelectedRegionIndex());
+    return r != nullptr && r->isSamplerLoop();
+}
+
+void RegionController::createSamplerLoopFromSelection(Document* doc)
+{
+    if (!doc)
+        return;
+
+    if (!doc->getWaveformDisplay().hasSelection())
+    {
+        juce::AlertWindow::showMessageBoxAsync(
+            juce::AlertWindow::InfoIcon,
+            "Create Sampler Loop",
+            "Select the part of the note that should loop first. The loop will span "
+            "the selection exactly; it is saved in the WAV file for samplers.",
+            "OK");
+        return;
+    }
+
+    // Exactly the selection: snapping each end to its own zero crossing would
+    // change the loop length and could break a carefully chosen seam.
+    const auto& bm = doc->getBufferManager();
+    const int64_t start = bm.timeToSample(doc->getWaveformDisplay().getSelectionStart());
+    const int64_t end = bm.timeToSample(doc->getWaveformDisplay().getSelectionEnd());
+    addSamplerLoop(doc, start, end);
+    if (m_onRegionListRefreshNeeded)
+        m_onRegionListRefreshNeeded();
+}
+
+void RegionController::toggleSamplerLoopOnSelectedRegion(Document* doc)
+{
+    if (!doc)
+        return;
+    const int index = doc->getRegionManager().getSelectedRegionIndex();
+    if (index < 0)
+        return;
+    setSamplerLoop(doc, index, !selectedRegionIsSamplerLoop(doc));
 }
 
 void RegionController::deleteSelectedRegion(Document* doc)
@@ -907,6 +1014,13 @@ void RegionController::setupRegionCallbacks(Document* doc)
     };
 
     // onRegionDeleted: Remove region from manager with undo support
+    // onRegionSamplerLoopToggled: mark / unmark as a sampler loop, with undo
+    regionDisplay.onRegionSamplerLoopToggled = [doc](int regionIndex)
+    {
+        if (const Region* region = doc ? doc->getRegionManager().getRegion(regionIndex) : nullptr)
+            setSamplerLoop(doc, regionIndex, !region->isSamplerLoop());
+    };
+
     regionDisplay.onRegionDeleted = [doc](int regionIndex)
     {
         if (!doc)

@@ -38,6 +38,7 @@
 #include "../DSP/TimePitchEngine.h"
 #include "../DSP/RepitchEngine.h"
 #include "../Utils/UndoableEdits.h"
+#include "RegionController.h"
 #include "../DSP/AudioGenerator.h"
 #include "../UI/GenerateDialog.h"
 #include "../UI/InsertSilenceDialog.h"
@@ -936,6 +937,35 @@ void DSPController::showLoopingToolsDialog(Document* doc, juce::Component* /*par
         if (auto* display = loopLifeline.getComponent())
             display->setSelection(static_cast<double>(start) / sampleRate,
                                   static_cast<double>(end) / sampleRate);
+    };
+
+    // Auto-Find "Set Sampler Loop": keep the found loop in this file as a
+    // sampler loop (saved in the WAV smpl chunk), writing its crossfade into
+    // the audio before the loop end when it needs one. One undo step.
+    dialog->onSetSamplerLoopRequested =
+        [doc, loopLifeline, sampleRate](int64_t start, int64_t end,
+                                        const juce::AudioBuffer<float>& crossfadeEnd)
+    {
+        if (loopLifeline.getComponent() == nullptr)
+            return;   // document closed
+
+        doc->getUndoManager().beginNewTransaction("Set Sampler Loop");
+        const int64_t fadeLen = crossfadeEnd.getNumSamples();
+        if (fadeLen > 0 && end - fadeLen >= 0
+            && crossfadeEnd.getNumChannels() == doc->getBufferManager().getNumChannels())
+        {
+            // Same length, so nothing moves; stretchTimeline keeps any region
+            // overlapping the crossfade instead of removing it.
+            doc->getUndoManager().perform(new ReplaceAction(
+                doc->getBufferManager(), doc->getAudioEngine(), doc->getWaveformDisplay(),
+                end - fadeLen, fadeLen, crossfadeEnd,
+                &doc->getRegionManager(), &doc->getRegionDisplay(),
+                &doc->getMarkerManager(), &doc->getMarkerDisplay(),
+                true));
+        }
+        RegionController::addSamplerLoop(doc, start, end, false);
+        doc->getWaveformDisplay().setSelection(static_cast<double>(start) / sampleRate,
+                                               static_cast<double>(end) / sampleRate);
     };
 
     juce::DialogWindow::LaunchOptions options;

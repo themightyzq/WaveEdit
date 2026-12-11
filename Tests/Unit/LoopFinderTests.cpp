@@ -31,6 +31,7 @@ public:
         testNoiseGetsCrossfadeWithoutShortening();
         testCrossfadeModes();
         testCrossfadeFallsBackToEndAtFileEnd();
+        testInFileLoopCrossfade();
         testMinimumLengthRespected();
         testStereo();
         testSilence();
@@ -304,6 +305,43 @@ private:
                                   buffer.getSample(0, 9999), 1.0e-6f,
                                   "Loop end flows into the audio just before the start");
         expect(seamRoughness(result.loopBuffer) < 1.0f);
+    }
+
+    //==========================================================================
+    void testInFileLoopCrossfade()
+    {
+        beginTest("In-file loop crossfade: written before the loop end, wraps seamlessly");
+
+        auto buffer = makeNoise(2.0, 17);
+        const int64_t start = 30000, end = 70000;
+
+        auto fade = LoopFinder::crossfadeLoopEnd(buffer, start, end, 2205, LoopRecipe::CrossfadeCurve::EqualPower);
+        expectEquals(fade.getNumSamples(), 2205);
+
+        auto edited = buffer;
+        for (int i = 0; i < fade.getNumSamples(); ++i)
+            edited.setSample(0, static_cast<int>(end - 2205 + i), fade.getSample(0, i));
+
+        // Untouched before the crossfade; the last loop sample now leads into the start.
+        expectEquals(edited.getSample(0, 50000), buffer.getSample(0, 50000));
+        expectWithinAbsoluteError(edited.getSample(0, static_cast<int>(end - 1)),
+                                  buffer.getSample(0, static_cast<int>(start - 1)), 1.0e-6f);
+        expect(seamRoughness(slice(edited, start, end)) < 1.0f,
+               "Wrap is no rougher than the audio: " + juce::String(seamRoughness(slice(edited, start, end))));
+
+        // Shortened to the audio available before the start; empty when none.
+        expectEquals(LoopFinder::crossfadeLoopEnd(buffer, 1000, 70000, 2205,
+                                                  LoopRecipe::CrossfadeCurve::Linear).getNumSamples(), 1000);
+        expectEquals(LoopFinder::crossfadeLoopEnd(buffer, 0, 70000, 2205,
+                                                  LoopRecipe::CrossfadeCurve::Linear).getNumSamples(), 0);
+    }
+
+    static juce::AudioBuffer<float> slice(const juce::AudioBuffer<float>& b, int64_t start, int64_t end)
+    {
+        juce::AudioBuffer<float> out(b.getNumChannels(), static_cast<int>(end - start));
+        for (int ch = 0; ch < b.getNumChannels(); ++ch)
+            out.copyFrom(ch, 0, b, ch, static_cast<int>(start), static_cast<int>(end - start));
+        return out;
     }
 
     //==========================================================================

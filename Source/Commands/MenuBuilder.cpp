@@ -169,6 +169,11 @@ juce::PopupMenu MenuBuilder::getMenuForIndex(int menuIndex,
         menu.addCommandItem(context.commandManager, CommandIDs::regionCopy);
         menu.addCommandItem(context.commandManager, CommandIDs::regionPaste);
 
+        // --- Sampler Loops (saved in the WAV smpl chunk) ---
+        menu.addSectionHeader("Sampler Loops");
+        menu.addCommandItem(context.commandManager, CommandIDs::regionCreateSamplerLoop);
+        menu.addCommandItem(context.commandManager, CommandIDs::regionToggleSamplerLoop);
+
         // --- Batch Operations ---
         menu.addSectionHeader("Batch Operations");
         menu.addCommandItem(context.commandManager, CommandIDs::regionStripSilence);

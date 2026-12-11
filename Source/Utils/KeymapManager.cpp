@@ -786,6 +786,8 @@ juce::String KeymapManager::getCommandName(juce::CommandID commandID)
         commandNameMap[CommandIDs::regionBatchRename] = "regionBatchRename";
         commandNameMap[CommandIDs::regionMerge] = "regionMerge";
         commandNameMap[CommandIDs::regionSplit] = "regionSplit";
+        commandNameMap[CommandIDs::regionCreateSamplerLoop] = "regionCreateSamplerLoop";
+        commandNameMap[CommandIDs::regionToggleSamplerLoop] = "regionToggleSamplerLoop";
         commandNameMap[CommandIDs::regionCopy] = "regionCopy";
         commandNameMap[CommandIDs::regionPaste] = "regionPaste";
         commandNameMap[CommandIDs::regionConvertToMarkers] = "regionConvertToMarkers";
@@ -905,6 +907,7 @@ juce::CommandID KeymapManager::getCommandID(const juce::String& commandName)
             CommandIDs::regionNudgeEndLeft, CommandIDs::regionNudgeEndRight,
             CommandIDs::regionBatchRename, CommandIDs::regionMerge,
             CommandIDs::regionSplit, CommandIDs::regionCopy, CommandIDs::regionPaste,
+            CommandIDs::regionCreateSamplerLoop, CommandIDs::regionToggleSamplerLoop,
             CommandIDs::regionConvertToMarkers,
 
             // Marker operations (0xC000-0xC0FF)

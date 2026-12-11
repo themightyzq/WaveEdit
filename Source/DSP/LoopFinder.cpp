@@ -414,6 +414,39 @@ std::vector<LoopCandidate> LoopFinder::findCandidates(
 }
 
 //==============================================================================
+juce::AudioBuffer<float> LoopFinder::crossfadeLoopEnd(const juce::AudioBuffer<float>& sourceBuffer,
+                                                      int64_t start,
+                                                      int64_t end,
+                                                      int64_t crossfadeLength,
+                                                      LoopRecipe::CrossfadeCurve curve)
+{
+    const int64_t numSamples = sourceBuffer.getNumSamples();
+    if (start < 0 || end > numSamples || end <= start)
+        return {};
+
+    const int64_t length = std::min({ crossfadeLength, start, (end - start) / 2 });
+    if (length < 1)
+        return {};
+
+    const int numChannels = sourceBuffer.getNumChannels();
+    juce::AudioBuffer<float> out(numChannels, static_cast<int>(length));
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        const float* x = sourceBuffer.getReadPointer(ch);
+        float* y = out.getWritePointer(ch);
+        for (int64_t i = 0; i < length; ++i)
+        {
+            const float t = length > 1 ? static_cast<float>(i) / static_cast<float>(length - 1) : 0.5f;
+            const auto [fadeOut, fadeIn] = LoopEngine::getCrossfadeGains(t, curve);
+            // Starts as the loop's own end audio, finishes as the audio that
+            // leads into the loop start, so end -> start continues naturally.
+            y[i] = fadeOut * x[end - length + i] + fadeIn * x[start - length + i];
+        }
+    }
+    return out;
+}
+
+//==============================================================================
 LoopResult LoopFinder::renderLoop(const juce::AudioBuffer<float>& sourceBuffer,
                                   double sampleRate,
                                   const LoopCandidate& candidate,

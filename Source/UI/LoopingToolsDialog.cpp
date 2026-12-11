@@ -215,6 +215,7 @@ LoopingToolsDialog::LoopingToolsDialog(const juce::AudioBuffer<float>& buffer,
                                 "With Loop Count above 1, Export writes the best N.");
     m_candidateCombo.onChange = [this]()
     {
+        updateAutoFindControlsEnabled();
         updatePreview();
         schedulePreviewRebuild();
     };
@@ -264,6 +265,40 @@ LoopingToolsDialog::LoopingToolsDialog(const juce::AudioBuffer<float>& buffer,
         }
     };
     addAndMakeVisible(m_selectInEditorButton);
+
+    m_setSamplerLoopButton.setButtonText("Set Sampler Loop");
+    m_setSamplerLoopButton.setTooltip("Keep the chosen loop in this file as a sampler loop, saved in "
+                                      "the WAV for samplers. If it needs a crossfade, the crossfade is "
+                                      "written into the audio just before the loop end.");
+    m_setSamplerLoopButton.onClick = [this]()
+    {
+        if (!onSetSamplerLoopRequested)
+            return;
+        updatePreview();   // the loop exactly as currently set up
+        if (!m_previewResult.success || !m_previewResult.autoFound)
+            return;
+
+        const int64_t start = m_previewResult.loopStartSample;
+        const int64_t end = m_previewResult.loopEndSample;
+        juce::AudioBuffer<float> crossfade;
+        if (m_previewResult.crossfadeLengthSamples > 0)
+            crossfade = LoopFinder::crossfadeLoopEnd(m_audioBuffer, start, end,
+                                                     m_previewResult.crossfadeLengthSamples,
+                                                     buildRecipe().crossfadeCurve);
+        onSetSamplerLoopRequested(start, end, crossfade);
+        // Once per chosen loop: picking another loop re-enables the button.
+        m_setSamplerLoopButton.setEnabled(false);
+
+        m_diagnosticsLabel.setText(
+            "Sampler loop set (" + juce::String((end - start) / m_sampleRate, 3) + " s)"
+            + (crossfade.getNumSamples() > 0
+                   ? ", with a " + juce::String(crossfade.getNumSamples() * 1000.0 / m_sampleRate, 0)
+                         + " ms crossfade written before the loop end."
+                   : ", no crossfade needed.")
+            + " Save the file to keep it in the WAV.",
+            juce::dontSendNotification);
+    };
+    addAndMakeVisible(m_setSamplerLoopButton);
 
     //--------------------------------------------------------------------------
     // Section 1: Loop Settings
@@ -709,8 +744,10 @@ void LoopingToolsDialog::resized()
     section("AUTO-FIND LOOP POINTS");
     {
         auto row = column->removeFromTop(kRowH);
-        m_autoFindToggle.setBounds(row.removeFromLeft(220));
-        m_selectInEditorButton.setBounds(row.removeFromRight(130).reduced(0, 1));
+        m_autoFindToggle.setBounds(row.removeFromLeft(190));
+        m_selectInEditorButton.setBounds(row.removeFromRight(124).reduced(0, 1));
+        row.removeFromRight(6);
+        m_setSamplerLoopButton.setBounds(row.removeFromRight(136).reduced(0, 1));
     }
     sliderRow(m_minLengthLabel, m_minLengthSlider, m_minLengthValueLabel);
     controlRow(m_candidateLabel, m_candidateCombo, 0);
@@ -1264,6 +1301,8 @@ void LoopingToolsDialog::updateAutoFindControlsEnabled()
     m_autoCrossfadeCombo.setEnabled(active);
     m_selectInEditorButton.setEnabled(active && !m_candidates.empty()
                                       && onSelectRangeRequested != nullptr);
+    m_setSamplerLoopButton.setEnabled(active && !m_candidates.empty()
+                                      && onSetSamplerLoopRequested != nullptr);
 
     const bool thresholdActive = active && m_autoCrossfadeCombo.getSelectedId() == 1;
     m_thresholdLabel.setEnabled(thresholdActive);

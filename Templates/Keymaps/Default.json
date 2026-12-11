@@ -435,6 +435,12 @@
         "shift"
       ]
     },
+    "regionCreateSamplerLoop": {
+      "key": "L",
+      "modifiers": [
+        "shift"
+      ]
+    },
     "markerConvertToRegions": {
       "key": "M",
       "modifiers": [

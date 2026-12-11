@@ -668,13 +668,42 @@ void RegionDisplay::drawRegion(juce::Graphics& g, const Region& region, int regi
         g.drawRect(regionBounds, 3);  // 3px border for selected regions
     }
 
+    // Sampler loop: a circular-arrow badge at the right end of the bar (drawn
+    // as a path, so it does not depend on a font having a loop glyph).
+    juce::Rectangle<int> labelArea = regionBounds;
+    if (region.isSamplerLoop() && regionBounds.getWidth() > 24)
+    {
+        const float size = juce::jmin(12.0f, static_cast<float>(BAR_HEIGHT) - 6.0f);
+        auto icon = juce::Rectangle<float>(size, size)
+                        .withCentre({ static_cast<float>(regionBounds.getRight()) - size * 0.5f - 4.0f,
+                                      static_cast<float>(regionBounds.getCentreY()) });
+        const float r = size * 0.4f;
+        const auto c = icon.getCentre();
+
+        juce::Path arc;
+        arc.addCentredArc(c.x, c.y, r, r, 0.0f,
+                          juce::MathConstants<float>::pi * 0.25f,
+                          juce::MathConstants<float>::pi * 1.85f, true);
+        juce::Path head;
+        const juce::Point<float> tip(c.x + r * std::sin(juce::MathConstants<float>::pi * 0.25f),
+                                     c.y - r * std::cos(juce::MathConstants<float>::pi * 0.25f));
+        head.addTriangle(tip.translated(-size * 0.28f, -size * 0.05f),
+                         tip.translated(size * 0.12f, size * 0.30f),
+                         tip.translated(size * 0.08f, -size * 0.25f));
+
+        g.setColour(juce::Colours::black.withAlpha(alpha));
+        g.strokePath(arc, juce::PathStrokeType(1.6f));
+        g.fillPath(head);
+        labelArea.removeFromRight(static_cast<int>(size) + 6);
+    }
+
     // Draw region name (if wide enough)
-    if (regionBounds.getWidth() > 40)
+    if (labelArea.getWidth() > 40)
     {
         g.setColour(juce::Colours::black.withAlpha(alpha));
         g.setFont(12.0f);
 
-        juce::Rectangle<int> textBounds = regionBounds.reduced(LABEL_MARGIN, 2);
+        juce::Rectangle<int> textBounds = labelArea.reduced(LABEL_MARGIN, 2);
         g.drawText(region.getName(), textBounds, juce::Justification::centredLeft, true);
     }
 }
@@ -683,9 +712,15 @@ void RegionDisplay::showRegionContextMenu(int regionIndex, juce::Point<int>)
 {
     juce::PopupMenu menu;
 
+    const Region* clicked = m_regionManager.getRegion(regionIndex);
+    const bool isLoop = clicked != nullptr && clicked->isSamplerLoop();
+
     menu.addItem(1, "Rename Region");
     menu.addItem(2, "Edit Boundaries...");
     menu.addItem(3, "Change Color");
+    menu.addSeparator();
+    // Ticked when the region is a sampler loop (saved in the WAV's smpl chunk).
+    menu.addItem(5, "Sampler Loop", true, isLoop);
     menu.addSeparator();
     menu.addItem(4, "Delete Region", true, false);
 
@@ -710,6 +745,11 @@ void RegionDisplay::showRegionContextMenu(int regionIndex, juce::Point<int>)
             {
                 if (onRegionDeleted)
                     onRegionDeleted(regionIndex);
+            }
+            else if (result == 5)
+            {
+                if (onRegionSamplerLoopToggled)
+                    onRegionSamplerLoopToggled(regionIndex);
             }
         });
 }

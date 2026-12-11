@@ -73,6 +73,24 @@ public:
         const LoopRecipe& recipe);
 
     /**
+     * In-file loop crossfade, for loop points kept in the file (a sampler
+     * loop) rather than rendered to a new one: returns the @p crossfadeLength
+     * samples that should replace [end - length, end) so that the audio just
+     * before the loop end fades into the audio just before the loop start.
+     * Playback then wraps seamlessly from end back to start, while the audio
+     * up to the crossfade (attack, first pass) is unchanged.
+     *
+     * The length is shortened to the audio available before @p start and to
+     * half the loop. Empty if nothing can be crossfaded.
+     */
+    static juce::AudioBuffer<float> crossfadeLoopEnd(
+        const juce::AudioBuffer<float>& sourceBuffer,
+        int64_t start,
+        int64_t end,
+        int64_t crossfadeLength,
+        LoopRecipe::CrossfadeCurve curve);
+
+    /**
      * Seam error in dB: energy of the difference between the audio around
      * startSample and around endSample (+/- halfWindow samples, all
      * channels), relative to the energy of that audio. -120 dB for silence.

@@ -58,6 +58,32 @@ public:
     void deleteSelectedRegion(Document* doc);
 
     //==========================================================================
+    // Sampler Loops (regions written to the WAV "smpl" chunk on save)
+
+    /** New sampler-loop region spanning the selection (exactly; no snap). */
+    void createSamplerLoopFromSelection(Document* doc);
+
+    /** Mark / unmark the selected region as a sampler loop. */
+    void toggleSamplerLoopOnSelectedRegion(Document* doc);
+
+    /** True when the selected region is a sampler loop (for the menu tick). */
+    static bool selectedRegionIsSamplerLoop(Document* doc);
+
+    /** Undoably mark (on) or unmark a region as a forward sampler loop. */
+    static void setSamplerLoop(Document* doc, int regionIndex, bool on);
+
+    /**
+     * Undoably add a forward sampler-loop region "Loop N" over [start, end).
+     * Joins the current undo transaction when @p beginTransaction is false
+     * (so a caller can group it with other edits). Returns its region index.
+     */
+    static int addSamplerLoop(Document* doc, int64_t start, int64_t end,
+                              bool beginTransaction = true);
+
+    /** "Loop 1", "Loop 2", ...: the first such name not already in use. */
+    static juce::String generateUniqueLoopName(const RegionManager& regionManager);
+
+    //==========================================================================
     // Region Navigation
 
     void jumpToNextRegion(Document* doc);

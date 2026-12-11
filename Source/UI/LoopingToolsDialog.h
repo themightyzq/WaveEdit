@@ -93,6 +93,15 @@ public:
     /** Callback to select a sample range (start inclusive, end exclusive) in the editor. */
     std::function<void(int64_t, int64_t)> onSelectRangeRequested;
 
+    /**
+     * Callback to keep the chosen found loop in the file as a sampler loop
+     * (start inclusive, end exclusive). @p crossfadeEnd, when not empty,
+     * replaces the samples just before @p end (LoopFinder::crossfadeLoopEnd)
+     * so the in-file loop wraps seamlessly; empty when no crossfade is needed.
+     */
+    std::function<void(int64_t start, int64_t end,
+                       const juce::AudioBuffer<float>& crossfadeEnd)> onSetSamplerLoopRequested;
+
 private:
     //==========================================================================
     // Timer (debounce for live preview updates)
@@ -143,6 +152,7 @@ private:
     juce::Slider    m_thresholdSlider;
     juce::Label     m_thresholdValueLabel;
     juce::TextButton m_selectInEditorButton;
+    juce::TextButton m_setSamplerLoopButton;
 
     //==========================================================================
     // Section 1: Loop Settings
