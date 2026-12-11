@@ -120,6 +120,8 @@ target_sources(WaveEdit
         Source/DSP/LoopRecipe.h
         Source/DSP/LoopEngine.cpp
         Source/DSP/LoopEngine.h
+        Source/DSP/LoopFinder.cpp
+        Source/DSP/LoopFinder.h
         Source/Commands/CommandIDs.h
         Source/Commands/CommandHandler.cpp
         Source/Commands/CommandHandler_GetInfo.cpp
@@ -800,6 +802,8 @@ if(WAVEEDIT_BUILD_TESTS)
         Source/DSP/LoopRecipe.h
         Source/DSP/LoopEngine.cpp
         Source/DSP/LoopEngine.h
+        Source/DSP/LoopFinder.cpp
+        Source/DSP/LoopFinder.h
         Source/Commands/CommandIDs.h
         Source/Commands/CommandHandler.cpp
         Source/Commands/CommandHandler_GetInfo.cpp
@@ -1125,6 +1129,7 @@ if(WAVEEDIT_BUILD_TESTS)
             Tests/Unit/RepitchEngineTests.cpp                   # Repitch / varispeed resampler
             Tests/Unit/ThemeManagerTests.cpp                    # Color theme system Phase 1
             Tests/Unit/LoopEngineTests.cpp                      # Loop Engine Tests
+            Tests/Unit/LoopFinderTests.cpp                      # Auto-find loop points
             Tests/Unit/BWFMetadataTests.cpp                     # Phase 4 ✅ (BWF Metadata System)
             Tests/Unit/BWFEditorDialogTests.cpp                 # Phase 4 ✅ (BWF Editor Dialog)
             Tests/Integration/FileIOTests.cpp                   # Week 3 ✅ (File I/O Integration)
