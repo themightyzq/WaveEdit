@@ -108,6 +108,7 @@ COMMAND_LABELS: dict[str, str] = {
     "processResample": "Resample",
     "processTimeStretch": "Time Stretch",
     "processPitchShift": "Pitch Shift",
+    "processRepitch": "Repitch",
     "toolsChannelExtractor": "Channel Extractor",
     "toolsHeadTail": "Head & Tail Editor",
     "toolsLoopingTools": "Looping Tools",
