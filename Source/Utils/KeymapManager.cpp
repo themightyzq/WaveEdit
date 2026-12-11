@@ -710,6 +710,7 @@ juce::String KeymapManager::getCommandName(juce::CommandID commandID)
         commandNameMap[CommandIDs::processResample] = "processResample";
         commandNameMap[CommandIDs::processTimeStretch] = "processTimeStretch";
         commandNameMap[CommandIDs::processPitchShift] = "processPitchShift";
+        commandNameMap[CommandIDs::processRepitch] = "processRepitch";
 
         // Tools operations
         commandNameMap[CommandIDs::toolsChannelConverter] = "toolsChannelConverter";
@@ -866,6 +867,7 @@ juce::CommandID KeymapManager::getCommandID(const juce::String& commandName)
             CommandIDs::processGraphicalEQ, CommandIDs::processReverse,
             CommandIDs::processInvert, CommandIDs::processResample,
             CommandIDs::processTimeStretch, CommandIDs::processPitchShift,
+            CommandIDs::processRepitch,
 
             // Navigation operations (0x6000-0x60FF)
             CommandIDs::navigateLeft, CommandIDs::navigateRight,

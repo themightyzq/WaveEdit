@@ -15,6 +15,7 @@
 
 #include "TimePitchDialog.h"
 #include "../DSP/TimePitchEngine.h"
+#include "../DSP/RepitchEngine.h"
 #include "../Audio/AudioEngine.h"
 #include "ThemeManager.h"
 #include "UIConstants.h"
@@ -42,10 +43,11 @@ TimePitchDialog::TimePitchDialog(Mode mode,
     , m_documentLifeline(documentLifeline)
 {
     const bool isStretch = (m_mode == Mode::TimeStretch);
+    const bool isRepitch = (m_mode == Mode::Repitch);
 
     // Accessible name: preserved even when the native title bar hides the
     // in-content header text drawn in paint().
-    setTitle(isStretch ? "Time Stretch" : "Pitch Shift");
+    setTitle(modeTitle(m_mode));
 
     m_hasSelection          = hasSelection;
     m_selectionStartSeconds = selectionStartSeconds;
@@ -82,6 +84,10 @@ TimePitchDialog::TimePitchDialog(Mode mode,
     m_helpLabel.setText(isStretch
         ? "Stretch or compress the file's tempo without changing pitch. "
           "Range: -95% (very slow) to +5000% (very fast)."
+        : isRepitch
+        ? "Change pitch like tape or a sampler: higher plays faster and shorter, "
+          "lower plays slower and longer. Nothing is time-stretched, so there are "
+          "no stretch artifacts."
         : "Shift the file's pitch without changing length. Use whole semitones "
           "(e.g. 12 = 1 octave up) or fractions for cents. Range: -60 to +60 (5 octaves).",
         juce::dontSendNotification);
@@ -109,6 +115,11 @@ TimePitchDialog::TimePitchDialog(Mode mode,
         m_paramSlider.setRange(-95.0, 5000.0, 0.1);
         m_paramSlider.setTextValueSuffix(" %");
     }
+    else if (isRepitch)
+    {
+        m_paramSlider.setRange(-RepitchEngine::kMaxSemitones, RepitchEngine::kMaxSemitones, 1.0);
+        m_paramSlider.setTextValueSuffix(" st");
+    }
     else
     {
         m_paramSlider.setRange(-60.0, 60.0, 0.01);
@@ -119,6 +130,28 @@ TimePitchDialog::TimePitchDialog(Mode mode,
                                   ui::kSliderTextWidth + 20, ui::kInputHeight);
     m_paramSlider.onValueChange = [this]() { updateSummary(); };
     addAndMakeVisible(m_paramSlider);
+
+    //--------------------------------------------------------------------------
+    // Cents row (Repitch only) -- fine tuning on top of whole semitones.
+
+    if (isRepitch)
+    {
+        m_centsLabel.setText("Cents:", juce::dontSendNotification);
+        m_centsLabel.setJustificationType(juce::Justification::centredLeft);
+        addAndMakeVisible(m_centsLabel);
+
+        m_centsSlider.setSliderStyle(juce::Slider::LinearHorizontal);
+        m_centsSlider.setRange(-100.0, 100.0, 1.0);
+        m_centsSlider.setTextValueSuffix(" ct");
+        m_centsSlider.setValue(0.0, juce::dontSendNotification);
+        m_centsSlider.setTextBoxStyle(juce::Slider::TextBoxRight, false,
+                                      ui::kSliderTextWidth + 20, ui::kInputHeight);
+        m_centsSlider.setDoubleClickReturnValue(true, 0.0);
+        m_centsSlider.onValueChange = [this]() { updateSummary(); };
+        addAndMakeVisible(m_centsSlider);
+
+        m_paramSlider.setDoubleClickReturnValue(true, 0.0);
+    }
 
     //--------------------------------------------------------------------------
     // Summary line.
@@ -209,7 +242,7 @@ TimePitchDialog::TimePitchDialog(Mode mode,
     {
         stopPreview();   // tear down before applying so the doc isn't left previewing
         if (onApply)
-            onApply(m_paramSlider.getValue());
+            onApply(currentValue());
 
         if (auto* dw = findParentComponentOfClass<juce::DialogWindow>())
             dw->exitModalState(1);
@@ -232,10 +265,10 @@ TimePitchDialog::TimePitchDialog(Mode mode,
     // Initial state.
 
     updateSummary();
-    // TimeStretch adds a target-duration row; both modes add a scope line.
-    setSize(490, isStretch ? 252 : 212);  // Height reduced 36px reclaimed from the
-                                           // native-title-bar header (useNativeTitleBar
-                                           // is always true for this dialog)
+    // TimeStretch adds a target-duration row and Repitch a cents row; all
+    // modes add a scope line. Heights exclude the 36px header, which the
+    // native title bar reclaims (useNativeTitleBar is always true here).
+    setSize(490, isStretch ? 252 : isRepitch ? 252 : 212);
 
     setWantsKeyboardFocus(true);
     juce::Component::SafePointer<juce::Slider> safeSlider(&m_paramSlider);
@@ -329,9 +362,11 @@ void TimePitchDialog::renderProcessed()
     {
         TimePitchEngine::Recipe recipe;
         if (m_mode == Mode::TimeStretch)
-            recipe.tempoPercent = m_paramSlider.getValue();
+            recipe.tempoPercent = currentValue();
+        else if (m_mode == Mode::Repitch)
+            recipe.repitchSemitones = currentValue();
         else
-            recipe.pitchSemitones = m_paramSlider.getValue();
+            recipe.pitchSemitones = currentValue();
 
         if (TimePitchEngine::isIdentity(recipe))
             m_processedBuffer.makeCopyOf(m_originalExcerpt);   // preview original
@@ -467,6 +502,26 @@ void TimePitchDialog::updateSummary()
             m_summaryLabel.setText(juce::String(), juce::dontSendNotification);
         }
     }
+    else if (m_mode == Mode::Repitch)
+    {
+        // Echo the two controls as set, then the combined result.
+        auto signedInt = [](double v)
+        {
+            const int i = juce::roundToInt(v);
+            return (i > 0 ? "+" : "") + juce::String(i);
+        };
+        const double semis = currentValue();
+        const double speed = RepitchEngine::speedRatio(semis);
+        juce::String text = signedInt(m_paramSlider.getValue()) + " st "
+                          + signedInt(m_centsSlider.getValue()) + " ct";
+        if (std::abs(m_centsSlider.getValue()) > 0.0)
+            text += " (" + juce::String(semis, 2) + " st)";
+        text += ":  speed x" + juce::String(speed, 4);
+        if (m_processDurationSeconds > 0.0)
+            text += ",  length " + juce::String(m_processDurationSeconds, 3) + " s -> "
+                  + juce::String(m_processDurationSeconds / speed, 3) + " s";
+        m_summaryLabel.setText(text, juce::dontSendNotification);
+    }
     else
     {
         const double semis = m_paramSlider.getValue();
@@ -483,6 +538,24 @@ void TimePitchDialog::updateSummary()
     // Debounced preview re-render: a single hook covers the slider.
     if (m_previewActive)
         startTimer(kPreviewDebounceMs);
+}
+
+double TimePitchDialog::currentValue() const
+{
+    if (m_mode == Mode::Repitch)
+        return m_paramSlider.getValue() + m_centsSlider.getValue() / 100.0;
+    return m_paramSlider.getValue();
+}
+
+juce::String TimePitchDialog::modeTitle(Mode mode)
+{
+    switch (mode)
+    {
+        case Mode::TimeStretch: return "Time Stretch";
+        case Mode::Repitch:     return "Repitch";
+        case Mode::PitchShift:  break;
+    }
+    return "Pitch Shift";
 }
 
 void TimePitchDialog::updateScopeLabel()
@@ -563,7 +636,7 @@ void TimePitchDialog::paint(juce::Graphics& g)
     {
         g.setColour(theme.text);
         g.setFont(ui::sectionHeaderFont());
-        g.drawText(m_mode == Mode::TimeStretch ? "Time Stretch" : "Pitch Shift",
+        g.drawText(modeTitle(m_mode),
                    getLocalBounds().removeFromTop(36),
                    juce::Justification::centred, true);
     }
@@ -585,6 +658,15 @@ void TimePitchDialog::resized()
         auto row = area.removeFromTop(ui::kInputHeight + 6);
         m_paramLabel.setBounds(row.removeFromLeft(120));
         m_paramSlider.setBounds(row);
+    }
+
+    // Cents row (Repitch only).
+    if (m_mode == Mode::Repitch)
+    {
+        area.removeFromTop(ui::kRowGap);
+        auto row = area.removeFromTop(ui::kInputHeight + 6);
+        m_centsLabel.setBounds(row.removeFromLeft(120));
+        m_centsSlider.setBounds(row);
     }
 
     area.removeFromTop(ui::kRowGap);

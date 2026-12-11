@@ -230,6 +230,7 @@ juce::PopupMenu MenuBuilder::getMenuForIndex(int menuIndex,
         menu.addCommandItem(context.commandManager, CommandIDs::processResample);
         menu.addCommandItem(context.commandManager, CommandIDs::processTimeStretch);
         menu.addCommandItem(context.commandManager, CommandIDs::processPitchShift);
+        menu.addCommandItem(context.commandManager, CommandIDs::processRepitch);
     }
     else if (menuIndex == 6) // Plugins menu (VST3/AU plugin chain)
     {

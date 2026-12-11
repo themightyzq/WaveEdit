@@ -38,13 +38,20 @@ namespace TimePitchEngine
         /** Pitch shift in semitones (with fractional support).
             Range: -60 .. +60 (5 octaves). */
         double pitchSemitones = 0.0;
+
+        /** Repitch (varispeed) in semitones, fractional for cents: pitch and
+            length change together, like tape speed. Rendered by RepitchEngine
+            (band-limited resampling, no time-stretch artifacts), after any
+            SoundTouch tempo/pitch step. Range: -48 .. +48. */
+        double repitchSemitones = 0.0;
     };
 
     /** Returns true if the recipe is a no-op (no audible change). */
     inline bool isIdentity(const Recipe& r)
     {
-        return std::abs(r.tempoPercent)    < 1.0e-6
-            && std::abs(r.pitchSemitones) < 1.0e-6;
+        return std::abs(r.tempoPercent)     < 1.0e-6
+            && std::abs(r.pitchSemitones)   < 1.0e-6
+            && std::abs(r.repitchSemitones) < 1.0e-6;
     }
 
     /**

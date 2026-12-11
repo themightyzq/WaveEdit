@@ -428,6 +428,13 @@
         "shift"
       ]
     },
+    "processRepitch": {
+      "key": "V",
+      "modifiers": [
+        "ctrl",
+        "shift"
+      ]
+    },
     "markerConvertToRegions": {
       "key": "M",
       "modifiers": [

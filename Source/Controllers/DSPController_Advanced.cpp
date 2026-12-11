@@ -36,6 +36,7 @@
 #include "../Utils/UndoActions/ChannelUndoActions.h"
 #include "../Utils/BroadcastChunkPreserver.h"
 #include "../DSP/TimePitchEngine.h"
+#include "../DSP/RepitchEngine.h"
 #include "../Utils/UndoableEdits.h"
 #include "../DSP/AudioGenerator.h"
 #include "../UI/GenerateDialog.h"
@@ -660,6 +661,20 @@ namespace
             recipe.tempoPercent = value;
             desc = juce::String::formatted("Time stretch %+.1f%%", value);
         }
+        else if (mode == TimePitchDialog::Mode::Repitch)
+        {
+            // Whole semitones (+/- kMaxSemitones) plus up to +/- 100 cents.
+            const double limit = RepitchEngine::kMaxSemitones + 1.0;
+            if (value < -limit || value > limit)
+            {
+                ErrorDialog::show("Repitch",
+                                  "Repitch out of range. Use -48 to +48 semitones.");
+                return;
+            }
+            recipe.repitchSemitones = juce::jlimit(-RepitchEngine::kMaxSemitones,
+                                                   RepitchEngine::kMaxSemitones, value);
+            desc = juce::String::formatted("Repitch %+.2f semitones", value);
+        }
         else
         {
             if (value < -60.0 || value > 60.0)
@@ -684,9 +699,8 @@ namespace
         if (! doc || ! doc->getAudioEngine().isFileLoaded())
             return;
 
-        // Stretch/shift change the length: not on some channels only.
-        if (ChannelFocus::refuseIfPartial(*doc, mode == TimePitchDialog::Mode::TimeStretch
-                                                    ? "Time Stretch" : "Pitch Shift"))
+        // Stretch/shift/repitch change the length: not on some channels only.
+        if (ChannelFocus::refuseIfPartial(*doc, TimePitchDialog::modeTitle(mode)))
             return;
 
         auto& waveform = doc->getWaveformDisplay();
@@ -720,8 +734,7 @@ namespace
         dialog->onCancel = []() {};
 
         juce::DialogWindow::LaunchOptions options;
-        options.dialogTitle = (mode == TimePitchDialog::Mode::TimeStretch)
-            ? "Time Stretch" : "Pitch Shift";
+        options.dialogTitle = TimePitchDialog::modeTitle(mode);
         options.dialogBackgroundColour =
             waveedit::ThemeManager::getInstance().getCurrent().panel;
         options.content.setOwned(dialog);
@@ -740,6 +753,11 @@ void DSPController::showTimeStretchDialog(Document* doc, juce::Component* /*pare
 void DSPController::showPitchShiftDialog(Document* doc, juce::Component* /*parent*/)
 {
     showTimePitchDialog(doc, TimePitchDialog::Mode::PitchShift);
+}
+
+void DSPController::showRepitchDialog(Document* doc, juce::Component* /*parent*/)
+{
+    showTimePitchDialog(doc, TimePitchDialog::Mode::Repitch);
 }
 
 //==============================================================================

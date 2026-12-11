@@ -134,6 +134,7 @@ void CommandHandler::getAllCommands(juce::Array<juce::CommandID>& commands)
         CommandIDs::processResample,
         CommandIDs::processTimeStretch,
         CommandIDs::processPitchShift,
+        CommandIDs::processRepitch,
         // Tools commands
         CommandIDs::toolsChannelConverter,
         CommandIDs::toolsChannelExtractor,
@@ -811,6 +812,11 @@ bool CommandHandler::performCommand(MainComponent& mc,
         case CommandIDs::processPitchShift:
             if (!doc) return false;
             mc.m_dspController.showPitchShiftDialog(doc, &mc);
+            return true;
+
+        case CommandIDs::processRepitch:
+            if (!doc) return false;
+            mc.m_dspController.showRepitchDialog(doc, &mc);
             return true;
 
         case CommandIDs::editSilence:

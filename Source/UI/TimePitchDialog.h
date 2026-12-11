@@ -21,10 +21,11 @@
 class AudioEngine; // full include in the .cpp (preview playback)
 
 /**
- * Shared Time-Stretch / Pitch-Shift processing dialog.
+ * Shared Time-Stretch / Pitch-Shift / Repitch processing dialog.
  *
- * A single dialog class serves both the Time Stretch and Pitch Shift commands
- * via the Mode enum. It follows the CLAUDE.md Sec 6.8 processing-dialog footer
+ * A single dialog class serves the Time Stretch, Pitch Shift and Repitch
+ * commands via the Mode enum. Repitch (varispeed) changes pitch and length
+ * together and is rendered by RepitchEngine rather than SoundTouch. It follows the CLAUDE.md Sec 6.8 processing-dialog footer
  * (Preview / Bypass / Loop | Cancel / Apply) and mirrors HeadTailDialog's
  * offline-render preview architecture.
  *
@@ -47,8 +48,12 @@ public:
     enum class Mode
     {
         TimeStretch, /**< Single parameter: tempo change in percent. */
-        PitchShift   /**< Single parameter: pitch shift in semitones. */
+        PitchShift,  /**< Single parameter: pitch shift in semitones. */
+        Repitch      /**< Semitones + cents; pitch and length change together. */
     };
+
+    /** Window / menu title for a mode ("Time Stretch", "Pitch Shift", "Repitch"). */
+    static juce::String modeTitle(Mode mode);
 
     /**
      * Creates the Time-Stretch / Pitch-Shift dialog.
@@ -92,8 +97,9 @@ public:
     //==========================================================================
     // Callbacks
 
-    /** Invoked when the user clicks Apply. Receives the single parameter value
-        (tempo percent or semitones, depending on Mode). */
+    /** Invoked when the user clicks Apply. Receives the parameter value: tempo
+        percent (TimeStretch) or semitones (PitchShift; Repitch = semitones +
+        cents / 100). */
     std::function<void(double value)> onApply;
 
     /** Invoked when the user clicks Cancel. */
@@ -133,7 +139,9 @@ private:
 
     juce::Label  m_helpLabel;      // Muted description of the effect
     juce::Label  m_paramLabel;     // "Tempo change (%)" / "Semitones"
-    juce::Slider m_paramSlider;    // The single parameter
+    juce::Slider m_paramSlider;    // The single parameter (Repitch: whole semitones)
+    juce::Label  m_centsLabel;     // Repitch only
+    juce::Slider m_centsSlider;    // Repitch only: -100 .. +100 cents
     juce::Label  m_summaryLabel;   // Projected duration / status / errors
     juce::Label  m_scopeLabel;     // "Applies to: selection ..." / "entire file"
 
@@ -197,6 +205,9 @@ private:
 
     /** Rebuild the summary label (projected duration / note) from the value. */
     void updateSummary();
+
+    /** The value Apply sends: the slider, or semitones + cents / 100 (Repitch). */
+    double currentValue() const;
 
     /** Rebuild the scope line ("Applies to: ...") from the selection state. */
     void updateScopeLabel();

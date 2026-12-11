@@ -182,6 +182,22 @@ public:
             expect(out.getNumChannels() == 0 || out.getNumSamples() == 0,
                    "empty input → empty output");
         }
+
+        beginTest("Repitch recipe changes pitch and length together");
+        {
+            TimePitchEngine::Recipe r;
+            r.repitchSemitones = 1.0e-9;
+            expect(TimePitchEngine::isIdentity(r), "tiny repitch is identity");
+
+            const auto in = makeSine(440.0, 1.0, kSampleRate);
+            r.repitchSemitones = 12.0;
+            const auto out = TimePitchEngine::apply(in, kSampleRate, r);
+            expectEquals(out.getNumSamples(), in.getNumSamples() / 2,
+                         "an octave up plays in half the time");
+            const double estimated = estimatePitchHz(out, kSampleRate);
+            expect(estimated > 860.0 && estimated < 900.0,
+                   "expected ~880 Hz, got " + juce::String(estimated, 1));
+        }
     }
 };
 

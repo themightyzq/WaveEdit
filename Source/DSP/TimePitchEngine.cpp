@@ -8,6 +8,7 @@
 */
 
 #include "TimePitchEngine.h"
+#include "RepitchEngine.h"
 
 #include <SoundTouch.h>
 #include <vector>
@@ -32,6 +33,25 @@ juce::AudioBuffer<float> apply(const juce::AudioBuffer<float>& input,
         juce::AudioBuffer<float> out(numChannels, numSamples);
         out.makeCopyOf(input, true);
         return out;
+    }
+
+    // Repitch (varispeed) does not go through SoundTouch at all.
+    const bool needsSoundTouch = std::abs(recipe.tempoPercent)   >= 1.0e-6
+                              || std::abs(recipe.pitchSemitones) >= 1.0e-6;
+    if (std::abs(recipe.repitchSemitones) >= 1.0e-6)
+    {
+        if (! needsSoundTouch)
+            return RepitchEngine::apply(input, recipe.repitchSemitones, onProgress);
+
+        // Both: SoundTouch first (first half of progress), then repitch.
+        Recipe stretchOnly = recipe;
+        stretchOnly.repitchSemitones = 0.0;
+        auto stretched = apply(input, sampleRate, stretchOnly,
+            [&onProgress](float p) { return onProgress == nullptr || onProgress(0.5f * p); });
+        if (stretched.getNumSamples() <= 0)
+            return {};
+        return RepitchEngine::apply(stretched, recipe.repitchSemitones,
+            [&onProgress](float p) { return onProgress == nullptr || onProgress(0.5f + 0.5f * p); });
     }
 
     soundtouch::SoundTouch st;

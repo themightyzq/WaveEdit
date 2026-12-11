@@ -95,6 +95,7 @@ namespace CommandIDs
         processResample         = 0x500C,  // Resample to different sample rate
         processTimeStretch      = 0x500D,  // Time stretch (SoundTouch)
         processPitchShift       = 0x500E,  // Pitch shift (SoundTouch)
+        processRepitch          = 0x500F,  // Ctrl+Shift+V - Repitch / varispeed (pitch + length)
 
         // Navigation Operations (0x6000 - 0x60FF)
         navigateLeft         = 0x6000,  // Arrow left (uses current snap increment)

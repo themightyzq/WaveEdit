@@ -58,6 +58,10 @@ What it does, beyond basic cut and paste:
 - Fade in and fade out, with linear, exponential, logarithmic, and S-curve shapes
 - Reverse, invert polarity, resample, time-stretch and pitch-shift (via SoundTouch, tempo
   and pitch independent)
+- Repitch (`Ctrl+Shift+V`): change pitch in semitones and cents the way tape or a sampler
+  does, so the length changes with it (up an octave plays twice as fast). Nothing is
+  time-stretched, so there are no stretch artifacts; the audio is resampled with a
+  band-limited filter, so pitching up does not alias
 - Regions and markers, saved as embedded WAV cue and LIST-adtl chunks so they read back in
   Reaper, Wwise, and iZotope RX, plus a region list panel, batch rename, and batch export
   (each region to its own WAV file). FLAC, AIFF, OGG, and MP3 files, and WAVs over 4 GB,
@@ -192,6 +196,7 @@ Linux, read `Cmd` as `Ctrl`. Inside the app, `Cmd+/` opens the shortcut referenc
 | Resample | `Ctrl+Shift+R` |
 | Time Stretch | `Ctrl+Shift+T` |
 | Pitch Shift | `Ctrl+Shift+P` |
+| Repitch | `Ctrl+Shift+V` |
 | Channel Converter | `Cmd+Shift+U` |
 | Batch Processor | `Cmd+B` |
 

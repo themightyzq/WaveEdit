@@ -115,6 +115,8 @@ target_sources(WaveEdit
         Source/DSP/HeadTailEngine.h
         Source/DSP/TimePitchEngine.cpp
         Source/DSP/TimePitchEngine.h
+        Source/DSP/RepitchEngine.cpp
+        Source/DSP/RepitchEngine.h
         Source/DSP/LoopRecipe.h
         Source/DSP/LoopEngine.cpp
         Source/DSP/LoopEngine.h
@@ -791,6 +793,8 @@ if(WAVEEDIT_BUILD_TESTS)
         Source/DSP/HeadTailEngine.h
         Source/DSP/TimePitchEngine.cpp
         Source/DSP/TimePitchEngine.h
+        Source/DSP/RepitchEngine.cpp
+        Source/DSP/RepitchEngine.h
         Source/DSP/LoopRecipe.h
         Source/DSP/LoopEngine.cpp
         Source/DSP/LoopEngine.h
@@ -1114,6 +1118,7 @@ if(WAVEEDIT_BUILD_TESTS)
             Tests/Unit/FadeCurveTypesTests.cpp                  # Phase 4 ✅ (Fade Curve Types)
             Tests/Unit/HeadTailEngineTests.cpp                  # Head & Tail Engine Tests
             Tests/Unit/TimePitchEngineTests.cpp                 # SoundTouch wrapper
+            Tests/Unit/RepitchEngineTests.cpp                   # Repitch / varispeed resampler
             Tests/Unit/ThemeManagerTests.cpp                    # Color theme system Phase 1
             Tests/Unit/LoopEngineTests.cpp                      # Loop Engine Tests
             Tests/Unit/BWFMetadataTests.cpp                     # Phase 4 ✅ (BWF Metadata System)
