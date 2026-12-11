@@ -214,10 +214,17 @@ void ToolbarButton::mouseDown(const juce::MouseEvent& event)
     repaint();
 }
 
-void ToolbarButton::mouseUp(const juce::MouseEvent& /*event*/)
+void ToolbarButton::mouseUp(const juce::MouseEvent& event)
 {
+    const bool wasPressed = m_isPressed;
     m_isPressed = false;
     repaint();
+
+    // The inner DrawableButton is click-through (hover fix above), so its
+    // onClick never fires: run the command here, like a normal button --
+    // only for a left click released over this button (drag off to cancel).
+    if (wasPressed && ! event.mods.isPopupMenu() && getLocalBounds().contains(event.getPosition()))
+        executeCommand();
 }
 
 //==============================================================================
