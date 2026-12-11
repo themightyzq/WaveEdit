@@ -159,10 +159,21 @@ TimePitchDialog::TimePitchDialog(Mode mode,
     m_previewButton.setButtonText("Preview");
     m_previewButton.onClick = [this]()
     {
-        if (m_previewActive)
+        // Stop only if the preview is really playing; if it already stopped
+        // (ended, or stopped elsewhere) this click starts it again.
+        if (m_previewActive && engineUsable() && m_audioEngine->isPlaying())
             stopPreview();
         else
             startPreview();
+    };
+
+    m_previewWatcher.onTick = [this]()
+    {
+        // Debounced re-render pending: it restarts playback itself.
+        if (! m_previewActive || isTimerRunning())
+            return;
+        if (! engineUsable() || ! m_audioEngine->isPlaying())
+            stopPreview();
     };
     addAndMakeVisible(m_previewButton);
 
@@ -393,6 +404,7 @@ void TimePitchDialog::startPreview()
     }
 
     m_previewButton.setButtonText("Stop Preview");   // matches sibling dialogs (Sec 6.8)
+    m_previewWatcher.startTimer(kPreviewWatchMs);
     m_previewButton.setColour(juce::TextButton::buttonColourId,
                               ui::colour(ui::kButtonPreviewActive));
     m_bypassButton.setEnabled(true);
@@ -403,6 +415,7 @@ void TimePitchDialog::stopPreview()
     if (engineUsable())
         m_audioEngine->stopSelectionPreview();
     stopTimer();
+    m_previewWatcher.stopTimer();
 
     m_previewActive = false;
     m_bypassActive  = false;

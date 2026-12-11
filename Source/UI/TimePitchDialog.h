@@ -176,6 +176,18 @@ private:
 
     static constexpr int kPreviewDebounceMs = 200;
 
+    /** Watches the engine while previewing: when playback stops by any other
+        route (a non-looping preview ending, Space, the transport...), the
+        dialog resets its button and takes the engine out of preview mode,
+        so the next click on Preview starts it again. */
+    struct PreviewWatcher : juce::Timer
+    {
+        std::function<void()> onTick;
+        void timerCallback() override { if (onTick) onTick(); }
+    };
+    PreviewWatcher m_previewWatcher;
+    static constexpr int kPreviewWatchMs = 100;
+
     /** True only when the engine pointer is set AND its document is still alive. */
     bool engineUsable() const noexcept;
     /** Recompute and render the offline preview buffer from the current value. */

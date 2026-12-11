@@ -458,6 +458,7 @@ LoopingToolsDialog::LoopingToolsDialog(const juce::AudioBuffer<float>& buffer,
 LoopingToolsDialog::~LoopingToolsDialog()
 {
     stopTimer();
+    m_previewWatcher.stopTimer();
 
     if (m_isPreviewPlaying && onPreviewStopped)
         onPreviewStopped();
@@ -909,10 +910,19 @@ void LoopingToolsDialog::updatePreview()
 
 void LoopingToolsDialog::togglePreviewPlayback()
 {
+    // Stop only if the preview is really playing; if it was stopped elsewhere
+    // (Space, the transport...), reset and let this click start it again.
+    if (m_isPreviewPlaying && isPreviewPlaying && ! isPreviewPlaying())
+    {
+        m_isPreviewPlaying = false;
+        m_previewWatcher.stopTimer();
+    }
+
     if (m_isPreviewPlaying)
     {
         // Stop playback
         stopTimer();
+        m_previewWatcher.stopTimer();
         m_isPreviewPlaying = false;
         m_previewPlaybackButton.setButtonText("Preview");
         m_previewPlaybackButton.setColour(juce::TextButton::buttonColourId,
@@ -936,6 +946,22 @@ void LoopingToolsDialog::togglePreviewPlayback()
 
         if (onPreviewRequested)
             onPreviewRequested(m_previewResult.loopBuffer, m_sampleRate);
+
+        m_previewWatcher.onTick = [this]()
+        {
+            // A debounced rebuild restarts playback itself; otherwise, if
+            // playback stopped elsewhere, reset the button and the engine.
+            if (! m_isPreviewPlaying || isTimerRunning() || ! isPreviewPlaying || isPreviewPlaying())
+                return;
+            m_isPreviewPlaying = false;
+            m_previewWatcher.stopTimer();
+            m_previewPlaybackButton.setButtonText("Preview");
+            m_previewPlaybackButton.setColour(juce::TextButton::buttonColourId,
+                getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+            if (onPreviewStopped)
+                onPreviewStopped();   // leave preview mode, clear loop state
+        };
+        m_previewWatcher.startTimer(100);
     }
 }
 
