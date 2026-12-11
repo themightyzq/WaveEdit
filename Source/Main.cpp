@@ -80,6 +80,24 @@ public:
         return WAVEEDIT_VERSION_STRING;
     }
 
+    /** Commands reach the main window from anywhere in the app.
+
+        JUCE resolves a command (for a menu item's enabled state, and when it
+        is chosen) from the window with keyboard focus. A dialog or tool window
+        (Looping Tools, EQ, plugin chain...) holds no command target, so JUCE
+        falls back to this application object -- which, by default, ends the
+        chain. Every WaveEdit command then looked unavailable and the menu bar
+        greyed it out whenever such a window was in front (and kept it greyed,
+        see MainComponent::refreshMenuStateIfChanged). Chaining on to the main
+        window's MainComponent makes menus work whatever window is in front,
+        as on any Mac app. */
+    juce::ApplicationCommandTarget* getNextCommandTarget() override
+    {
+        if (mainWindow != nullptr)
+            return dynamic_cast<juce::ApplicationCommandTarget*>(mainWindow->getContentComponent());
+        return nullptr;
+    }
+
     bool moreThanOneInstanceAllowed() override
     {
         // Single instance: WaveEdit is tab-based, so files opened from Finder

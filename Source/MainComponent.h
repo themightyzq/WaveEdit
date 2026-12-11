@@ -1067,14 +1067,20 @@ public:
         juce::Array<juce::CommandID> ids;
         getAllCommands(ids);
 
+        // Evaluate each command exactly as a menu item does
+        // (PopupMenu::addCommandItem): through the command manager's target
+        // resolution, which depends on the focused window -- so a change of
+        // focus that would change the menu triggers a rebuild too.
         std::vector<juce::uint8> state;
         state.reserve(static_cast<size_t>(ids.size()));
         for (auto id : ids)
         {
             juce::ApplicationCommandInfo info(id);
-            getCommandInfo(id, info);
+            auto* target = m_commandManager.getTargetForCommand(id, info);
+            const bool enabled = target != nullptr
+                              && (info.flags & juce::ApplicationCommandInfo::isDisabled) == 0;
             state.push_back(static_cast<juce::uint8>(
-                ((info.flags & juce::ApplicationCommandInfo::isDisabled) != 0 ? 1 : 0)
+                (enabled ? 1 : 0)
                 | ((info.flags & juce::ApplicationCommandInfo::isTicked) != 0 ? 2 : 0)));
         }
 
