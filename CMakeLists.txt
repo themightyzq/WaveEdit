@@ -231,6 +231,8 @@ target_sources(WaveEdit
         Source/Utils/DocumentManager.h
         Source/Utils/Region.cpp
         Source/Utils/Region.h
+        Source/Utils/SamplerLoops.cpp
+        Source/Utils/SamplerLoops.h
         Source/Utils/RegionManager.cpp
         Source/Utils/RegionManager.h
         Source/Utils/SidecarPolicy.cpp
@@ -896,6 +898,8 @@ if(WAVEEDIT_BUILD_TESTS)
         Source/Utils/DocumentManager.h
         Source/Utils/Region.cpp
         Source/Utils/Region.h
+        Source/Utils/SamplerLoops.cpp
+        Source/Utils/SamplerLoops.h
         Source/Utils/RegionManager.cpp
         Source/Utils/RegionManager.h
         Source/Utils/SidecarPolicy.cpp
@@ -1145,6 +1149,7 @@ if(WAVEEDIT_BUILD_TESTS)
             Tests/Unit/BatchJobTests.cpp                        # Batch Processor tests
             Tests/ChannelSystemTests.cpp                        # Channel system tests (ITU coefficients, extraction, upmix)
             Tests/Unit/RegionManagerTests.cpp                   # Region/Auto Region tests
+            Tests/Unit/SamplerLoopsTests.cpp                    # WAV smpl loops: keep through save, follow repitch
             Tests/Unit/KeyboardShortcutConflictTests.cpp        # Keymap binding conflicts (JSON-based)
             Tests/Unit/MarkerManagerTests.cpp                   # Marker basic ops + manager + sidecar
             Tests/TestUtils/MockAudioProcessor.h                # Mock plugin processor for tests

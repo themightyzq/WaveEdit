@@ -21,6 +21,8 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
+#include <algorithm>
+#include <cmath>
 #include "../RegionManager.h"
 #include "../Region.h"
 #include "../MarkerManager.h"
@@ -132,6 +134,72 @@ namespace TimelineShift
                         marker->setPosition(marker->getPosition() + numSamples);
                 }
             }
+        }
+    }
+
+    /**
+     * Where a position lands after [rangeStart, rangeStart + oldLength) was
+     * stretched or squeezed to newLength samples (time stretch, repitch):
+     * before the range: unchanged; inside: scaled proportionally; at/after
+     * its end: shifted by the length change.
+     */
+    inline int64_t mapThroughStretch(int64_t position, int64_t rangeStart,
+                                     int64_t oldLength, int64_t newLength)
+    {
+        if (position <= rangeStart || oldLength <= 0)
+            return position;
+        if (position >= rangeStart + oldLength)
+            return position + (newLength - oldLength);
+        return rangeStart + static_cast<int64_t>(std::llround(
+            static_cast<double>(position - rangeStart)
+            * static_cast<double>(newLength) / static_cast<double>(oldLength)));
+    }
+
+    /**
+     * Move regions and markers with audio whose range was stretched or
+     * squeezed (time stretch, pitch shift, repitch), so they keep pointing at
+     * the same musical content -- including regions that overlap the range,
+     * which are scaled rather than removed.
+     */
+    inline void stretchRange(RegionManager* regionManager,
+                             MarkerManager* markerManager,
+                             int64_t rangeStart,
+                             int64_t oldLength,
+                             int64_t newLength)
+    {
+        if (regionManager != nullptr)
+        {
+            for (int i = 0; i < regionManager->getNumRegions(); ++i)
+            {
+                Region* region = regionManager->getRegion(i);
+                if (!region) continue;
+
+                const int64_t start = mapThroughStretch(region->getStartSample(), rangeStart, oldLength, newLength);
+                int64_t end = mapThroughStretch(region->getEndSample(), rangeStart, oldLength, newLength);
+                if (region->getEndSample() > region->getStartSample())
+                    end = std::max(end, start + 1);   // a region never collapses to nothing
+
+                // Set the end first when growing, the start first when moving
+                // left, so the start <= end invariant never clamps a value.
+                if (start > region->getEndSample())
+                {
+                    region->setEndSample(end);
+                    region->setStartSample(start);
+                }
+                else
+                {
+                    region->setStartSample(start);
+                    region->setEndSample(end);
+                }
+            }
+        }
+
+        if (markerManager != nullptr)
+        {
+            for (int i = 0; i < markerManager->getNumMarkers(); ++i)
+                if (Marker* marker = markerManager->getMarker(i))
+                    marker->setPosition(mapThroughStretch(marker->getPosition(), rangeStart,
+                                                          oldLength, newLength));
         }
     }
 }

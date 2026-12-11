@@ -393,6 +393,25 @@ bool Document::saveFile(const juce::File& file, int bitDepth, int quality, doubl
     // BOTH BWF and iXML survive the save (C11).)
     juce::StringPairArray metadata = m_bwfMetadata.toJUCEMetadata();
 
+    // Sampler loops and root note (WAV smpl/inst chunks). JUCE's WAV writer
+    // emits a smpl chunk on every save that carries metadata, so without this
+    // the file's root note would reset to 60 and its loops would be dropped.
+    // Loop positions follow a save-time sample-rate change like the cues do.
+    if (file.hasFileExtension(".wav"))
+    {
+        auto loops = SamplerLoops::loopsFromRegions(m_regionManager);
+        if (cueSampleRateScale != 1.0)
+        {
+            for (auto& loop : loops)
+            {
+                loop.start = static_cast<juce::int64>(std::llround(loop.start * cueSampleRateScale));
+                loop.end = static_cast<juce::int64>(std::llround(loop.end * cueSampleRateScale));
+            }
+        }
+        SamplerLoops::addToMetadata(metadata, m_samplerHeader, loops, finalSampleRate,
+                                    bufferToSave.getNumSamples());
+    }
+
     // Save using AudioFileManager
     AudioFileManager fileManager;
 
@@ -487,12 +506,23 @@ void Document::loadRegionsAndMarkers(const juce::File& file)
 {
     m_embeddedCues = WavCueData();
     m_sidecarConflict = false;
+    m_samplerHeader.clear();
+    m_embeddedSamplerLoops.clear();
 
-    // Read any embedded WAV cue/adtl chunks up front (cheap; message thread).
+    // Read any embedded WAV cue/adtl chunks up front (cheap; message thread),
+    // and the sampler loops + root note from the smpl/inst chunks.
     if (file.hasFileExtension(".wav"))
     {
         AudioFileManager fileManager;
         fileManager.readCueChunks(file, m_embeddedCues);
+
+        AudioFileInfo info;
+        if (fileManager.getFileInfo(file, info))
+        {
+            m_samplerHeader = SamplerLoops::headerFrom(info.metadata);
+            m_embeddedSamplerLoops = SamplerLoops::loopsFrom(
+                info.metadata, m_bufferManager.getBuffer().getNumSamples());
+        }
     }
 
     const juce::File regionSidecar = RegionManager::getRegionFilePath(file);
@@ -504,6 +534,7 @@ void Document::loadRegionsAndMarkers(const juce::File& file)
         // No sidecar at all: import whatever the WAV carries. Files with no
         // embedded cues simply produce empty region/marker sets.
         importEmbeddedCues(m_embeddedCues);
+        SamplerLoops::applyToRegions(m_regionManager, m_embeddedSamplerLoops);
         return;
     }
 
@@ -511,6 +542,10 @@ void Document::loadRegionsAndMarkers(const juce::File& file)
     const int64_t totalSamples = m_bufferManager.getBuffer().getNumSamples();
     m_regionManager.loadFromFile(file, totalSamples);
     m_markerManager.loadFromFile(file, totalSamples);
+
+    // A sidecar from this version already marks the loops (matched, so no
+    // duplicates); one from before sampler-loop support gains them here.
+    SamplerLoops::applyToRegions(m_regionManager, m_embeddedSamplerLoops);
 
     // If the audio changed outside WaveEdit since the sidecar was written AND
     // the file actually carries its own cues, flag a conflict. The sidecar is
@@ -556,6 +591,7 @@ void Document::importEmbeddedCues(const WavCueData& cues)
 void Document::adoptEmbeddedMarkersAndRegions()
 {
     importEmbeddedCues(m_embeddedCues);
+    SamplerLoops::applyToRegions(m_regionManager, m_embeddedSamplerLoops);
     m_sidecarConflict = false;
     setModified(true);
 }

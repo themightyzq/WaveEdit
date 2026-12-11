@@ -62,6 +62,11 @@ What it does, beyond basic cut and paste:
   does, so the length changes with it (up an octave plays twice as fast). Nothing is
   time-stretched, so there are no stretch artifacts; the audio is resampled with a
   band-limited filter, so pitching up does not alias
+- Sampler loops: loop points saved in a WAV (the `smpl` chunk, as written by samplers and
+  sample libraries) open as regions and are saved back, with the file's root note and key
+  range kept. Repitch, Time Stretch and Pitch Shift move loops, regions and markers with
+  the audio, and Repitch adjusts its amount by a fraction of a cent so a loop lands on
+  whole samples and still plays seamlessly
 - Regions and markers, saved as embedded WAV cue and LIST-adtl chunks so they read back in
   Reaper, Wwise, and iZotope RX, plus a region list panel, batch rename, and batch export
   (each region to its own WAV file). FLAC, AIFF, OGG, and MP3 files, and WAVs over 4 GB,

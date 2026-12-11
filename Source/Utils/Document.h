@@ -34,6 +34,7 @@
 #include "../UI/MarkerDisplay.h"
 #include "BWFMetadata.h"
 #include "iXMLMetadata.h"
+#include "SamplerLoops.h"
 #include "../Automation/AutomationManager.h"
 #include "../Audio/AudioFileManager.h"
 
@@ -355,6 +356,12 @@ private:
     // load time so a sidecar conflict can be resolved in favor of the file.
     WavCueData m_embeddedCues;
     bool m_sidecarConflict = false;
+
+    // WAV "smpl"/"inst" chunk: everything but the loops (root note, tuning,
+    // key range...), written back unchanged on save; and the loops as read,
+    // which become sampler-loop regions (SamplerLoops).
+    juce::StringPairArray m_samplerHeader;
+    juce::Array<SamplerLoops::Loop> m_embeddedSamplerLoops;
     bool m_sidecarRequirementAnnounced = false;
 
     /** Refresh AutomationRecorder dispatchers when the plugin chain changes. */

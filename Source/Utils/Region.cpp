@@ -128,6 +128,16 @@ void Region::setColor(const juce::Colour& color)
     m_color = color;
 }
 
+int Region::getSamplerLoopType() const
+{
+    return m_samplerLoopType;
+}
+
+void Region::setSamplerLoopType(int type)
+{
+    m_samplerLoopType = (type >= 0 && type <= 2) ? type : -1;
+}
+
 juce::var Region::toJSON() const
 {
     auto* obj = new juce::DynamicObject();
@@ -136,6 +146,8 @@ juce::var Region::toJSON() const
     obj->setProperty("startSample", static_cast<juce::int64>(m_startSample));
     obj->setProperty("endSample", static_cast<juce::int64>(m_endSample));
     obj->setProperty("color", m_color.toString());
+    if (isSamplerLoop())
+        obj->setProperty("samplerLoopType", m_samplerLoopType);  // absent for ordinary regions
 
     return juce::var(obj);
 }
@@ -183,6 +195,10 @@ Region Region::fromJSON(const juce::var& json)
     juce::Colour parsedColor = juce::Colour::fromString(colorString);
     if (colorString.isNotEmpty())
         region.m_color = parsedColor;
+
+    const juce::var loopVar = obj->getProperty("samplerLoopType");
+    if (loopVar.isInt() || loopVar.isInt64())
+        region.setSamplerLoopType(static_cast<int>(loopVar));
 
     return region;
 }

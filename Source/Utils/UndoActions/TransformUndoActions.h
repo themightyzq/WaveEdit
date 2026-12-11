@@ -28,6 +28,10 @@
 #include "../../Audio/AudioProcessor.h"
 #include "../../UI/WaveformDisplay.h"
 #include "UndoMemoryBudget.h"
+#include "TimelineShift.h"
+#include "../SamplerLoops.h"
+#include "../../UI/RegionDisplay.h"
+#include "../../UI/MarkerDisplay.h"
 
 //==============================================================================
 /**
@@ -298,9 +302,13 @@ private:
 
 //==============================================================================
 /**
- * Undo action for SoundTouch-backed time-stretch / pitch-shift.
+ * Undo action for whole-file time-stretch / pitch-shift / repitch.
  * Stores complete before/after buffers because tempo changes the
  * sample count.
+ *
+ * When given the region / marker managers, it scales their positions with
+ * the audio (TimelineShift::stretchRange over the whole file), fine-tunes
+ * sampler-loop ends, and restores the original positions on undo.
  */
 class TimePitchUndoAction : public juce::UndoableAction
 {
@@ -311,12 +319,21 @@ public:
                         const juce::AudioBuffer<float>& beforeBuffer,
                         const juce::AudioBuffer<float>& afterBuffer,
                         double sampleRate,
-                        const juce::String& description)
+                        const juce::String& description,
+                        RegionManager* regionManager = nullptr,
+                        RegionDisplay* regionDisplay = nullptr,
+                        MarkerManager* markerManager = nullptr,
+                        MarkerDisplay* markerDisplay = nullptr)
         : m_bufferManager(bufferManager),
           m_waveformDisplay(waveform),
           m_audioEngine(audioEngine),
           m_sampleRate(sampleRate),
-          m_description(description)
+          m_description(description),
+          m_regionManager(regionManager),
+          m_regionDisplay(regionDisplay),
+          m_markerManager(markerManager),
+          m_markerDisplay(markerDisplay),
+          m_savedTimeline(TimelineShift::capture(regionManager, markerManager))
     {
         m_beforeBuffer.makeCopyOf(beforeBuffer, true);
         m_afterBuffer.makeCopyOf(afterBuffer, true);
@@ -343,6 +360,16 @@ public:
         m_audioEngine.stop();
         m_audioEngine.loadFromBuffer(buffer, m_sampleRate, buffer.getNumChannels());
         m_waveformDisplay.reloadFromBuffer(buffer, m_sampleRate, false, false);
+
+        // Regions, markers and sampler loops follow the audio (from the
+        // captured positions, so a redo scales exactly once).
+        TimelineShift::restore(m_savedTimeline, m_regionManager, m_markerManager);
+        TimelineShift::stretchRange(m_regionManager, m_markerManager, 0,
+                                    m_beforeBuffer.getNumSamples(), m_afterBuffer.getNumSamples());
+        if (m_regionManager != nullptr)
+            SamplerLoops::refineLoopsInRange(*m_regionManager, buffer, 0, buffer.getNumSamples());
+        refreshTimelineDisplays();
+
         DBG("TimePitchUndoAction::perform - " + m_description);
         return true;
     }
@@ -355,12 +382,36 @@ public:
         m_audioEngine.stop();
         m_audioEngine.loadFromBuffer(buffer, m_sampleRate, buffer.getNumChannels());
         m_waveformDisplay.reloadFromBuffer(buffer, m_sampleRate, false, false);
+
+        TimelineShift::restore(m_savedTimeline, m_regionManager, m_markerManager);
+        refreshTimelineDisplays();
         return true;
     }
 
     int getSizeInUnits() override { return m_sizeInUnits; }
 
 private:
+    void refreshTimelineDisplays()
+    {
+        if (m_sampleRate <= 0.0)
+            return;
+        const double duration = m_bufferManager.getNumSamples() / m_sampleRate;
+        const double visibleStart = m_waveformDisplay.getVisibleRangeStart();
+        const double visibleEnd = m_waveformDisplay.getVisibleRangeEnd();
+        if (m_regionDisplay != nullptr)
+        {
+            m_regionDisplay->setTotalDuration(duration);
+            m_regionDisplay->setVisibleRange(visibleStart, visibleEnd);
+            m_regionDisplay->repaint();
+        }
+        if (m_markerDisplay != nullptr)
+        {
+            m_markerDisplay->setTotalDuration(duration);
+            m_markerDisplay->setVisibleRange(visibleStart, visibleEnd);
+            m_markerDisplay->repaint();
+        }
+    }
+
     AudioBufferManager& m_bufferManager;
     WaveformDisplay& m_waveformDisplay;
     AudioEngine& m_audioEngine;
@@ -368,6 +419,11 @@ private:
     juce::AudioBuffer<float> m_afterBuffer;
     double m_sampleRate;
     juce::String m_description;
+    RegionManager* m_regionManager = nullptr;
+    RegionDisplay* m_regionDisplay = nullptr;
+    MarkerManager* m_markerManager = nullptr;
+    MarkerDisplay* m_markerDisplay = nullptr;
+    TimelineShift::Snapshot m_savedTimeline;   // Positions before the edit, for undo/redo
     int m_sizeInUnits = 0;  // Fixed at construction; see ctor.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TimePitchUndoAction)

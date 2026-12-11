@@ -127,6 +127,15 @@ public:
     void setColor(const juce::Colour& color);
 
     /**
+     * Sampler loop: a region that is also written to the WAV "smpl" chunk as
+     * a loop (and was read from one). -1 = ordinary region; otherwise the
+     * smpl loop type: 0 = forward, 1 = alternating (ping-pong), 2 = backward.
+     */
+    int getSamplerLoopType() const;
+    void setSamplerLoopType(int type);
+    bool isSamplerLoop() const { return m_samplerLoopType >= 0; }
+
+    /**
      * Serializes the region to JSON format.
      */
     juce::var toJSON() const;
@@ -161,6 +170,7 @@ private:
     int64_t m_startSample;
     int64_t m_endSample;
     juce::Colour m_color;
+    int m_samplerLoopType = -1;  // -1: not a sampler loop (see isSamplerLoop)
 
     /** Allocates the next process-unique region ID (thread-safe). */
     static int64_t nextId();

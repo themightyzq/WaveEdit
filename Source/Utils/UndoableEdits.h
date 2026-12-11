@@ -27,6 +27,7 @@
 #include "MarkerManager.h"
 #include "Marker.h"
 #include "UndoActions/TimelineShift.h"
+#include "SamplerLoops.h"
 #include "UndoActions/UndoMemoryBudget.h"
 
 // UndoableEditBase + the generic Delete/Insert/Replace primitives live here.
@@ -485,6 +486,12 @@ private:
 /**
  * Undoable replace operation (used for paste-over-selection).
  * Stores both the deleted and inserted audio data.
+ *
+ * With stretchTimeline (time stretch, pitch shift, repitch), the new audio is
+ * the old audio stretched or squeezed, so regions and markers inside the
+ * range are scaled with it (TimelineShift::stretchRange) and sampler-loop
+ * ends are fine-tuned for a seamless wrap. Otherwise (paste) regions that
+ * overlap the replaced range are removed, as the content there is new.
  */
 class ReplaceAction : public UndoableEditBase
 {
@@ -498,10 +505,12 @@ public:
                   RegionManager* regionManager = nullptr,
                   RegionDisplay* regionDisplay = nullptr,
                   MarkerManager* markerManager = nullptr,
-                  MarkerDisplay* markerDisplay = nullptr)
+                  MarkerDisplay* markerDisplay = nullptr,
+                  bool stretchTimeline = false)
         : UndoableEditBase(bufferManager, audioEngine, waveformDisplay, regionManager, regionDisplay),
           m_startSample(startSample),
           m_numSamplesToReplace(numSamplesToReplace),
+          m_stretchTimeline(stretchTimeline),
           m_newAudio(newAudio.getNumChannels(), newAudio.getNumSamples()),
           m_markerManager(markerManager),
           m_markerDisplay(markerDisplay)
@@ -562,8 +571,20 @@ public:
 
         if (success)
         {
-            shiftRegionsForReplace(m_numSamplesToReplace, m_newAudio.getNumSamples());
-            shiftMarkersForReplace(m_numSamplesToReplace, m_newAudio.getNumSamples());
+            if (m_stretchTimeline)
+            {
+                const int64_t newLength = m_newAudio.getNumSamples();
+                TimelineShift::stretchRange(m_regionManager, m_markerManager,
+                                            m_startSample, m_numSamplesToReplace, newLength);
+                if (m_regionManager)
+                    SamplerLoops::refineLoopsInRange(*m_regionManager, m_bufferManager.getBuffer(),
+                                                     m_startSample, m_startSample + newLength);
+            }
+            else
+            {
+                shiftRegionsForReplace(m_numSamplesToReplace, m_newAudio.getNumSamples());
+                shiftMarkersForReplace(m_numSamplesToReplace, m_newAudio.getNumSamples());
+            }
             updatePlaybackAndDisplay();
             refreshMarkerDisplay(m_markerDisplay);
         }
@@ -696,6 +717,7 @@ private:
 
     int64_t m_startSample;
     int64_t m_numSamplesToReplace;
+    bool m_stretchTimeline = false;      // time/pitch: scale positions, don't remove
     juce::AudioBuffer<float> m_originalAudio;
     juce::AudioBuffer<float> m_newAudio;
     double m_sampleRate;

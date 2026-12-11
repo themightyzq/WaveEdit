@@ -41,6 +41,16 @@ namespace RepitchEngine
     juce::int64 outputLength(juce::int64 inputSamples, double semitones) noexcept;
 
     /**
+     * Loop-friendly repitch: the semitone value closest to @p semitones that
+     * turns a loop of @p loopLength samples into a whole number of samples,
+     * so loop points (which sit on whole samples) still wrap seamlessly.
+     * The nudge is tiny (about 865 / new loop length cents: 0.1 cent for a
+     * 0.2 s loop at 44.1 kHz); if it would exceed @p maxCents, @p semitones
+     * is returned unchanged.
+     */
+    double snapToLoopLength(double semitones, juce::int64 loopLength, double maxCents = 2.0) noexcept;
+
+    /**
      * Repitch @p input by @p semitones (fractional: 0.01 = 1 cent).
      *
      * @param input       Source audio (any channel count).

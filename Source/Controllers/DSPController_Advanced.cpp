@@ -498,7 +498,8 @@ namespace
                 &doc->getRegionManager(),
                 &doc->getRegionDisplay(),
                 &doc->getMarkerManager(),
-                &doc->getMarkerDisplay()));
+                &doc->getMarkerDisplay(),
+                true));   // stretch regions/markers/loops with the audio
         }
         else
         {
@@ -509,7 +510,11 @@ namespace
                 bufferManager.getBuffer(),   // "before" == current whole-file buffer
                 processed,
                 sampleRate,
-                description));
+                description,
+                &doc->getRegionManager(),
+                &doc->getRegionDisplay(),
+                &doc->getMarkerManager(),
+                &doc->getMarkerDisplay()));
         }
         doc->setModified(true);
     }
@@ -521,7 +526,7 @@ namespace
     // async dialog was open; the range is clamped and bails with a themed error if
     // it collapsed. Shared by both the Time Stretch and Pitch Shift Apply callbacks.
     void applyTimePitchToDocument(Document* doc,
-                                   const TimePitchEngine::Recipe& recipe,
+                                   const TimePitchEngine::Recipe& requestedRecipe,
                                    const juce::String& description,
                                    bool hasSelection,
                                    double selStartSeconds,
@@ -563,6 +568,27 @@ namespace
 
         if (rangeLen <= 0 || srcBuffer.getNumChannels() <= 0)
             return;
+
+        // Repitch of audio holding a sampler loop: nudge the amount (by well
+        // under a cent for typical loops) so the longest loop inside the range
+        // comes out a whole number of samples long. Loop points sit on whole
+        // samples, so this is what keeps the loop seamless after the repitch.
+        TimePitchEngine::Recipe recipe = requestedRecipe;
+        if (std::abs(recipe.repitchSemitones) >= 1.0e-6)
+        {
+            juce::int64 longestLoop = 0;
+            const auto& regions = doc->getRegionManager().getAllRegions();
+            for (int i = 0; i < regions.size(); ++i)
+            {
+                const auto& r = regions.getReference(i);
+                if (r.isSamplerLoop() && r.getStartSample() >= rangeStart
+                    && r.getEndSample() <= rangeStart + rangeLen)
+                    longestLoop = std::max<juce::int64>(longestLoop, r.getLengthInSamples());
+            }
+            if (longestLoop > 0)
+                recipe.repitchSemitones = RepitchEngine::snapToLoopLength(recipe.repitchSemitones,
+                                                                          longestLoop);
+        }
 
         // Extract the source range to process (the whole file when not scoped).
         auto srcRange = std::make_shared<juce::AudioBuffer<float>>();

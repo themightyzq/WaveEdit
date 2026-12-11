@@ -95,6 +95,21 @@ juce::int64 outputLength(juce::int64 inputSamples, double semitones) noexcept
                                                  / speedRatio(semitones))));
 }
 
+double snapToLoopLength(double semitones, juce::int64 loopLength, double maxCents) noexcept
+{
+    semitones = juce::jlimit(-kMaxSemitones, kMaxSemitones, semitones);
+    if (loopLength <= 0 || std::abs(semitones) < 1.0e-9)
+        return semitones;
+
+    const double exactNewLength = static_cast<double>(loopLength) / speedRatio(semitones);
+    const double wholeNewLength = std::round(exactNewLength);
+    if (wholeNewLength < 1.0)
+        return semitones;
+
+    const double snapped = 12.0 * std::log2(static_cast<double>(loopLength) / wholeNewLength);
+    return std::abs(snapped - semitones) * 100.0 <= maxCents ? snapped : semitones;
+}
+
 juce::AudioBuffer<float> apply(const juce::AudioBuffer<float>& input,
                                double semitones,
                                std::function<bool(float)> onProgress)
