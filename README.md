@@ -63,6 +63,12 @@ What it does, beyond basic cut and paste:
   (each region to its own WAV file). FLAC, AIFF, OGG, and MP3 files, and WAVs over 4 GB,
   keep them in companion files next to the audio (`name.ext.regions.json` and
   `name.ext.markers.json`); keep those with the audio when you move it.
+- Looping Tools (`Cmd+L`): turn a selection into a seamless loop file, with crossfade,
+  zero-crossing snap, variations, and a Shepard-tone mode. With "Find best loop points"
+  on, WaveEdit searches inside the selection for the start and end points whose audio
+  matches best (sample-accurate, and following slow loudness changes such as tremolo),
+  lists the loops it found, and crossfades the seam only when it is not already clean.
+  "Select in Editor" shows a found loop as the selection.
 - BWF and iXML metadata editing, with UCS category suggestions
 - A batch processor: apply a DSP chain (gain, normalize, fades, EQ presets, a plugin chain)
   to many files at once, with output format and naming control

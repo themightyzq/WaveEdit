@@ -20,11 +20,15 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "../DSP/LoopRecipe.h"
 #include "../DSP/LoopEngine.h"
+#include "../DSP/LoopFinder.h"
+#include <vector>
 
 /**
  * Looping Tools Dialog.
  *
  * Provides a full UI for the LoopEngine pipeline:
+ *   0. Auto-Find -- search the selection for the best loop points (LoopFinder),
+ *                   crossfading the seam only when it is not already clean
  *   1. Loop Settings  -- crossfade length, curve, max cap, zero-crossing refinement
  *   2. Variation Settings -- offset step, shuffle seed for multi-variation export
  *   3. Output Settings -- directory, suffix, bit depth, filename preview
@@ -34,12 +38,17 @@
  * Buffer manipulation and undo registration are NOT performed here -- this
  * dialog produces standalone files, so no undo entry is required.
  *
- * Layout (top to bottom):
+ * Layout: two settings columns above a full-width preview.
+ *   Left column:
+ *   - Section: Auto-Find Loop Points (toggle, min length, found loop, crossfade rule)
  *   - Section: Loop Settings     (crossfade controls + zero-crossing row)
- *   - Section: Variation Settings (disabled when loopCount == 1)
+ *   Right column:
+ *   - Section: Variation Settings (disabled when loopCount == 1 or Auto-Find is on)
+ *   - Section: Shepard Tone
  *   - Section: Output            (directory, suffix, bit depth, filename preview)
- *   - Section: Preview           (waveform 140px + diagnostics label)
- *   - Button row: Preview | Export | Cancel
+ *   Full width:
+ *   - Preview                    (waveform 130px + diagnostics label)
+ *   - Button row: Preview | Bypass | Loop ... Cancel | Export
  */
 class LoopingToolsDialog : public juce::Component,
                            private juce::Timer
@@ -81,6 +90,9 @@ public:
     /** Callback to stop preview playback. */
     std::function<void()> onPreviewStopped;
 
+    /** Callback to select a sample range (start inclusive, end exclusive) in the editor. */
+    std::function<void(int64_t, int64_t)> onSelectRangeRequested;
+
 private:
     //==========================================================================
     // Timer (debounce for live preview updates)
@@ -103,6 +115,9 @@ private:
         /** Set the crossfade length in samples so the zone can be highlighted. */
         void setCrossfadeLength(int64_t samples);
 
+        /** Highlight the crossfade at the end of the loop instead of the start. */
+        void setCrossfadeAtEnd(bool atEnd);
+
         void paint(juce::Graphics& g) override;
 
     private:
@@ -110,7 +125,24 @@ private:
 
         const juce::AudioBuffer<float>* m_buffer = nullptr;
         int64_t m_crossfadeLen = 0;
+        bool m_crossfadeAtEnd = false;
     };
+
+    //==========================================================================
+    // Section 0: Auto-Find Loop Points
+
+    juce::ToggleButton m_autoFindToggle;
+    juce::Label     m_minLengthLabel;
+    juce::Slider    m_minLengthSlider;
+    juce::Label     m_minLengthValueLabel;
+    juce::Label     m_candidateLabel;
+    juce::ComboBox  m_candidateCombo;       // id = candidate index + 1
+    juce::Label     m_autoCrossfadeLabel;
+    juce::ComboBox  m_autoCrossfadeCombo;   // When needed(1), Always(2), Never(3)
+    juce::Label     m_thresholdLabel;
+    juce::Slider    m_thresholdSlider;
+    juce::Label     m_thresholdValueLabel;
+    juce::TextButton m_selectInEditorButton;
 
     //==========================================================================
     // Section 1: Loop Settings
@@ -214,6 +246,7 @@ private:
     juce::File  m_sourceFile;
     juce::File  m_outputDirectory;
 
+    std::vector<LoopCandidate> m_candidates;   // Last LoopFinder search, best first
     LoopResult  m_previewResult;    // Cached result from last updatePreview()
     bool        m_isPreviewPlaying = false;  // Real-time preview playback state
 
@@ -225,6 +258,21 @@ private:
 
     /** Run LoopEngine::createLoop, update waveform preview and diagnostics. */
     void updatePreview();
+
+    /**
+     * Build one loop for the current mode: Shepard, auto-found candidate
+     * (candidateIndex into m_candidates) or the plain selection.
+     */
+    LoopResult buildLoop(const LoopRecipe& recipe, int candidateIndex) const;
+
+    /** Re-run the loop-point search and refill the candidate list. */
+    void refreshCandidates();
+
+    /** Index of the candidate chosen in the combo (0 when none). */
+    int selectedCandidateIndex() const;
+
+    /** Number of files Export will write for the current settings. */
+    int exportCount(const LoopRecipe& recipe) const;
 
     /** Rebuild the filename preview label from current recipe + suffix. */
     void updateFilePreview();
@@ -272,8 +320,19 @@ private:
     /** Enable or disable Shepard controls based on enable toggle. */
     void updateShepardControlsEnabled();
 
+    /** Enable or disable Auto-Find controls (Auto-Find and Shepard exclude each other). */
+    void updateAutoFindControlsEnabled();
+
     /** Update Shepard constraint label with calculated loop length. */
     void updateShepardConstraint();
+
+    // Section header bands, recorded by resized() and drawn by paint().
+    struct SectionBand
+    {
+        juce::Rectangle<int> bounds;
+        juce::String title;
+    };
+    std::vector<SectionBand> m_sectionBands;
 
     // True when hosted in a DialogWindow using the native OS title bar, in which
     // case the in-content "Looping Tools" header (drawn in paint()) is redundant

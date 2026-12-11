@@ -35,6 +35,12 @@ void LoopingToolsDialog::WaveformPreview::setCrossfadeLength(int64_t samples)
     repaint();
 }
 
+void LoopingToolsDialog::WaveformPreview::setCrossfadeAtEnd(bool atEnd)
+{
+    m_crossfadeAtEnd = atEnd;
+    repaint();
+}
+
 void LoopingToolsDialog::WaveformPreview::paint(juce::Graphics& g)
 {
     const auto& theme = waveedit::ThemeManager::getInstance().getCurrent();
@@ -64,7 +70,9 @@ void LoopingToolsDialog::WaveformPreview::paint(juce::Graphics& g)
         // L5: Use theme accent token instead of hardcoded 0xff4488ff.
         const auto& xfTheme = waveedit::ThemeManager::getInstance().getCurrent();
         g.setColour(xfTheme.accent.withAlpha(0.15f));
-        g.fillRect((float)bounds.getX(), (float)bounds.getY(),
+        const float zoneX = m_crossfadeAtEnd ? (float)bounds.getRight() - xfadeWidth
+                                             : (float)bounds.getX();
+        g.fillRect(zoneX, (float)bounds.getY(),
                    xfadeWidth, (float)bounds.getHeight());
     }
 
@@ -79,7 +87,8 @@ void LoopingToolsDialog::WaveformPreview::paint(juce::Graphics& g)
 
         const auto& xfTheme2 = waveedit::ThemeManager::getInstance().getCurrent();
         g.setColour(xfTheme2.accent.withAlpha(0.6f));
-        float lineX = (float)bounds.getX() + xfadeWidth;
+        float lineX = m_crossfadeAtEnd ? (float)bounds.getRight() - xfadeWidth
+                                       : (float)bounds.getX() + xfadeWidth;
         g.drawLine(lineX, (float)bounds.getY(),
                    lineX, (float)bounds.getBottom(), 1.0f);
     }
@@ -161,6 +170,100 @@ LoopingToolsDialog::LoopingToolsDialog(const juce::AudioBuffer<float>& buffer,
     // Accessible name: preserved even when the native title bar hides the
     // in-content header text drawn in paint().
     setTitle("Looping Tools");
+
+    //--------------------------------------------------------------------------
+    // Section 0: Auto-Find Loop Points
+
+    m_autoFindToggle.setButtonText("Find best loop points");
+    m_autoFindToggle.setTooltip("Search the selection for the start and end points whose audio "
+                                "matches best, so the loop wraps without a jump");
+    m_autoFindToggle.setToggleState(false, juce::dontSendNotification);
+    m_autoFindToggle.onClick = [this]()
+    {
+        if (m_autoFindToggle.getToggleState() && m_candidates.empty())
+            refreshCandidates();
+        updateAutoFindControlsEnabled();
+        updateVariationControlsEnabled();
+        updateFilePreview();
+        updatePreview();
+        schedulePreviewRebuild();
+    };
+    addAndMakeVisible(m_autoFindToggle);
+
+    addSliderRow(m_minLengthLabel,      "Min Loop Length:",
+                 m_minLengthSlider,     5.0, 95.0, 1.0, 50.0,
+                 m_minLengthValueLabel, " %");
+    m_minLengthSlider.setTooltip("Shortest loop to look for, as a percentage of the selection");
+    m_minLengthSlider.onValueChange = [this]()
+    {
+        updateValueLabel(m_minLengthSlider, m_minLengthValueLabel, " %");
+        // Searching is cheap but not free: while dragging, wait for onDragEnd.
+        if (!m_minLengthSlider.isMouseButtonDown() && m_autoFindToggle.getToggleState())
+            refreshCandidates();
+    };
+    m_minLengthSlider.onDragEnd = [this]()
+    {
+        if (m_autoFindToggle.getToggleState())
+            refreshCandidates();
+    };
+
+    m_candidateLabel.setText("Found Loop:", juce::dontSendNotification);
+    m_candidateLabel.setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(m_candidateLabel);
+
+    m_candidateCombo.setTooltip("Loops found in the selection, best first. "
+                                "With Loop Count above 1, Export writes the best N.");
+    m_candidateCombo.onChange = [this]()
+    {
+        updatePreview();
+        schedulePreviewRebuild();
+    };
+    addAndMakeVisible(m_candidateCombo);
+
+    m_autoCrossfadeLabel.setText("Apply Crossfade:", juce::dontSendNotification);
+    m_autoCrossfadeLabel.setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(m_autoCrossfadeLabel);
+
+    m_autoCrossfadeCombo.addItem("When needed", 1);
+    m_autoCrossfadeCombo.addItem("Always",      2);
+    m_autoCrossfadeCombo.addItem("Never",       3);
+    m_autoCrossfadeCombo.setSelectedId(1, juce::dontSendNotification);
+    m_autoCrossfadeCombo.setTooltip("When needed: crossfade only if the seam error is above the threshold");
+    m_autoCrossfadeCombo.onChange = [this]()
+    {
+        updateAutoFindControlsEnabled();
+        updatePreview();
+        schedulePreviewRebuild();
+    };
+    addAndMakeVisible(m_autoCrossfadeCombo);
+
+    addSliderRow(m_thresholdLabel,      "Seamless Below:",
+                 m_thresholdSlider,     -60.0, -10.0, 1.0, -30.0,
+                 m_thresholdValueLabel, " dB");
+    m_thresholdSlider.setTooltip("Seam error at or below which a loop is left without a crossfade");
+    m_thresholdSlider.onValueChange = [this]()
+    {
+        updateValueLabel(m_thresholdSlider, m_thresholdValueLabel, " dB");
+        if (m_autoFindToggle.getToggleState())
+            updatePreview();
+        schedulePreviewRebuild();
+    };
+
+    m_selectInEditorButton.setButtonText("Select in Editor");
+    m_selectInEditorButton.setTooltip("Select the chosen loop in the waveform");
+    m_selectInEditorButton.onClick = [this]()
+    {
+        if (!onSelectRangeRequested)
+            return;
+        if (m_previewResult.success && m_previewResult.autoFound)
+            onSelectRangeRequested(m_previewResult.loopStartSample, m_previewResult.loopEndSample);
+        else if (!m_candidates.empty())
+        {
+            const auto& c = m_candidates[static_cast<size_t>(selectedCandidateIndex())];
+            onSelectRangeRequested(c.startSample, c.endSample);
+        }
+    };
+    addAndMakeVisible(m_selectInEditorButton);
 
     //--------------------------------------------------------------------------
     // Section 1: Loop Settings
@@ -268,6 +371,7 @@ LoopingToolsDialog::LoopingToolsDialog(const juce::AudioBuffer<float>& buffer,
     m_shepardEnable.onStateChange = [this]()
     {
         updateShepardControlsEnabled();
+        updateAutoFindControlsEnabled();
         updateShepardConstraint();
         updatePreview();
         updateFilePreview();
@@ -436,14 +540,19 @@ LoopingToolsDialog::LoopingToolsDialog(const juce::AudioBuffer<float>& buffer,
     //--------------------------------------------------------------------------
     // Initial state
 
+    updateAutoFindControlsEnabled();
     updateVariationControlsEnabled();
     updateZeroCrossingControlsEnabled();
     updateShepardControlsEnabled();
     updateShepardConstraint();
     updateFilePreview();
 
-    setSize(760, 764);  // Height reduced 36px reclaimed from the native-title-bar
-                         // header (useNativeTitleBar is always true for this dialog)
+    // Two settings columns (see resized()). The tallest column (right: 3
+    // sections, 11 rows) is 460px; below it sit the 130px preview, 64px
+    // diagnostics and the button row. The dialog always uses the native title
+    // bar, so the 36px in-content header is not included. Previously a single
+    // 764px column left the preview, diagnostics and buttons with no height.
+    setSize(1000, 734);
 
     // Keyboard-first: grab focus on the primary control after construction
     setWantsKeyboardFocus(true);
@@ -497,76 +606,32 @@ void LoopingToolsDialog::paint(juce::Graphics& g)
                    juce::Justification::centred, true);
     }
 
-    // Section header backgrounds
-    const int kMargin    = ui::kDialogPadding;  // was a local literal (16); now shares the app constant
-    const int kHeaderH   = m_usingNativeTitleBar ? 0 : 36;
-    const int kRowH      = 32;
-    const int kGap       = 8;
-    const int kSectionBandH = 20;
+    // Section header bands, at the positions resized() recorded for them.
+    for (const auto& band : m_sectionBands)
+    {
+        g.setColour(theme.panelAlternate);
+        g.fillRoundedRectangle(band.bounds.toFloat(), 3.0f);
 
-    // Section 1 header Y
-    const int sec1Y = kHeaderH + kGap;
-
-    // Section 1 content: 1 toggle row + 1 search window row + crossfade len row +
-    //                     max crossfade row + curve row = 5 rows after header
-    const int sec2Y = sec1Y + kSectionBandH + kGap
-                    + kRowH          // loop count
-                    + kRowH          // crossfade length
-                    + kRowH          // max crossfade
-                    + kRowH          // crossfade curve
-                    + kRowH          // zero-crossing toggle
-                    + kRowH          // search window
-                    + kGap;
-
-    // Shepard Tone section starts after Section 2
-    const int secShepY = sec2Y + kSectionBandH + kGap
-                    + kRowH          // offset step
-                    + kRowH          // shuffle seed
-                    + kGap;
-
-    // Section 3 (Output) starts after Shepard section
-    const int sec3Y = secShepY + kSectionBandH + kGap
-                    + kRowH          // enable toggle
-                    + kRowH          // semitones
-                    + kRowH          // direction
-                    + kRowH          // ramp shape
-                    + kRowH          // constraint label
-                    + kGap;
-
-    const int sectionW = getWidth() - kMargin * 2;
-
-    g.setColour(theme.panelAlternate);
-    g.fillRoundedRectangle((float)kMargin, (float)sec1Y,
-                            (float)sectionW, (float)kSectionBandH, 3.0f);
-    g.fillRoundedRectangle((float)kMargin, (float)sec2Y,
-                            (float)sectionW, (float)kSectionBandH, 3.0f);
-    g.fillRoundedRectangle((float)kMargin, (float)secShepY,
-                            (float)sectionW, (float)kSectionBandH, 3.0f);
-    g.fillRoundedRectangle((float)kMargin, (float)sec3Y,
-                            (float)sectionW, (float)kSectionBandH, 3.0f);
-
-    g.setColour(theme.textMuted);
-    g.setFont(ui::smallFont().boldened());
-    g.drawText("LOOP SETTINGS",
-               juce::Rectangle<int>(kMargin + 4, sec1Y, 200, kSectionBandH),
-               juce::Justification::centredLeft, true);
-    g.drawText("VARIATION SETTINGS",
-               juce::Rectangle<int>(kMargin + 4, sec2Y, 200, kSectionBandH),
-               juce::Justification::centredLeft, true);
-    g.drawText("SHEPARD TONE",
-               juce::Rectangle<int>(kMargin + 4, secShepY, 200, kSectionBandH),
-               juce::Justification::centredLeft, true);
-    g.drawText("OUTPUT",
-               juce::Rectangle<int>(kMargin + 4, sec3Y, 200, kSectionBandH),
-               juce::Justification::centredLeft, true);
+        g.setColour(theme.textMuted);
+        g.setFont(ui::smallFont().boldened());
+        g.drawText(band.title, band.bounds.withTrimmedLeft(4),
+                   juce::Justification::centredLeft, true);
+    }
 }
 
 void LoopingToolsDialog::resized()
 {
-    const int kMargin  = ui::kDialogPadding;  // was a local literal (16); now shares the app constant
-    const int kLabelW  = 180;
-    const int kSliderW = 260;
-    const int kValueW  = 72;
+    // Two settings columns above a full-width preview and button row:
+    //   left:  Auto-Find Loop Points, Loop Settings
+    //   right: Variation Settings, Shepard Tone, Output
+    // The preview, diagnostics and buttons are laid out from the bottom up so
+    // the settings can never squeeze them to zero height. Section bands are
+    // recorded here and drawn by paint(), so the two cannot drift apart.
+    const int kMargin  = ui::kDialogPadding;
+    const int kColGap  = 24;
+    const int kLabelW  = 140;
+    const int kSliderW = 190;
+    const int kValueW  = 64;
     const int kRowH    = 32;
     const int kGap     = 8;
     const int kBandH   = 20;   // Section header band height
@@ -575,174 +640,120 @@ void LoopingToolsDialog::resized()
         m_usingNativeTitleBar = topLevel->isUsingNativeTitleBar();
     const int kHeaderH = m_usingNativeTitleBar ? 0 : 36;
 
+    m_sectionBands.clear();
+
     auto area = getLocalBounds().reduced(kMargin);
     area.removeFromTop(kHeaderH);   // Title (reclaimed when native title bar shows "Looping Tools")
 
-    // Convenience lambda: lay out a standard slider row
-    auto layoutRow = [&](juce::Label& lbl, juce::Slider& slider, juce::Label& val)
-    {
-        auto row = area.removeFromTop(kRowH);
-        lbl.setBounds(row.removeFromLeft(kLabelW));
-        slider.setBounds(row.removeFromLeft(kSliderW));
-        val.setBounds(row.removeFromLeft(kValueW));
-    };
-
     //--------------------------------------------------------------------------
-    // Section 1: Loop Settings
+    // Bottom: button row, diagnostics, waveform preview
 
-    area.removeFromTop(kGap);
-    area.removeFromTop(kBandH);   // Section header (painted in paint())
-    area.removeFromTop(kGap);
+    auto buttonRow = area.removeFromBottom(ui::kButtonHeight);
+    area.removeFromBottom(kGap);
+    m_diagnosticsLabel.setBounds(area.removeFromBottom(64));
+    area.removeFromBottom(4);
+    m_waveformPreview->setBounds(area.removeFromBottom(130));
+    area.removeFromBottom(kGap);
 
-    // Loop Count
-    layoutRow(m_loopCountLabel, m_loopCountSlider, m_loopCountValueLabel);
-
-    // Crossfade Length + mode combo
-    {
-        auto row = area.removeFromTop(kRowH);
-        m_crossfadeLenLabel.setBounds(row.removeFromLeft(kLabelW));
-        m_crossfadeLenSlider.setBounds(row.removeFromLeft(kSliderW));
-        m_crossfadeLenValueLabel.setBounds(row.removeFromLeft(kValueW));
-        row.removeFromLeft(kGap);
-        m_crossfadeModeCombo.setBounds(row.removeFromLeft(60));
-    }
-
-    // Max Crossfade
-    layoutRow(m_maxCrossfadeLabel, m_maxCrossfadeSlider, m_maxCrossfadeValueLabel);
-
-    // Crossfade Curve
-    {
-        auto row = area.removeFromTop(kRowH);
-        m_crossfadeCurveLabel.setBounds(row.removeFromLeft(kLabelW));
-        m_crossfadeCurveCombo.setBounds(row.removeFromLeft(140));
-    }
-
-    // Zero-Crossing toggle
-    {
-        auto row = area.removeFromTop(kRowH);
-        m_zeroCrossingToggle.setBounds(row.removeFromLeft(200));
-    }
-
-    // Search Window
-    layoutRow(m_searchWindowLabel, m_searchWindowSlider, m_searchWindowValueLabel);
-
-    //--------------------------------------------------------------------------
-    // Section 2: Variation Settings
-
-    area.removeFromTop(kGap);
-    area.removeFromTop(kBandH);
-    area.removeFromTop(kGap);
-
-    layoutRow(m_offsetStepLabel, m_offsetStepSlider, m_offsetStepValueLabel);
-    layoutRow(m_shuffleSeedLabel, m_shuffleSeedSlider, m_shuffleSeedValueLabel);
-
-    //--------------------------------------------------------------------------
-    // Section 2.5: Shepard Tone
-
-    area.removeFromTop(kGap);
-    area.removeFromTop(kBandH);
-    area.removeFromTop(kGap);
-
-    // Enable toggle
-    {
-        auto row = area.removeFromTop(kRowH);
-        m_shepardEnable.setBounds(row.removeFromLeft(200));
-    }
-
-    // Semitones
-    layoutRow(m_shepardSemitonesLabel, m_shepardSemitonesSlider, m_shepardSemitonesValueLabel);
-
-    // Direction
-    {
-        auto row = area.removeFromTop(kRowH);
-        m_shepardDirectionLabel.setBounds(row.removeFromLeft(kLabelW));
-        m_shepardDirectionCombo.setBounds(row.removeFromLeft(140));
-    }
-
-    // Ramp Shape
-    {
-        auto row = area.removeFromTop(kRowH);
-        m_shepardRampLabel.setBounds(row.removeFromLeft(kLabelW));
-        m_shepardRampCombo.setBounds(row.removeFromLeft(140));
-    }
-
-    // Constraint label
-    {
-        auto row = area.removeFromTop(kRowH);
-        row.removeFromLeft(kLabelW);
-        m_shepardConstraintLabel.setBounds(row);
-    }
-
-    //--------------------------------------------------------------------------
-    // Section 3: Output
-
-    area.removeFromTop(kGap);
-    area.removeFromTop(kBandH);
-    area.removeFromTop(kGap);
-
-    // Output Directory row
-    {
-        auto row = area.removeFromTop(kRowH);
-        m_outputDirLabel.setBounds(row.removeFromLeft(kLabelW));
-        row.removeFromRight(0);
-        // Reserve space for Browse button at the right
-        m_browseButton.setBounds(row.removeFromRight(80));
-        row.removeFromRight(kGap);
-        m_outputDirPathLabel.setBounds(row);
-    }
-
-    // Suffix row
-    {
-        auto row = area.removeFromTop(kRowH);
-        m_suffixLabel.setBounds(row.removeFromLeft(kLabelW));
-        m_suffixEditor.setBounds(row.removeFromLeft(160));
-    }
-
-    // Bit Depth row
-    {
-        auto row = area.removeFromTop(kRowH);
-        m_bitDepthLabel.setBounds(row.removeFromLeft(kLabelW));
-        m_bitDepthCombo.setBounds(row.removeFromLeft(100));
-    }
-
-    // File preview row
-    {
-        auto row = area.removeFromTop(kRowH);
-        m_filePreviewHeaderLabel.setBounds(row.removeFromLeft(kLabelW));
-        m_filePreviewLabel.setBounds(row);
-    }
-
-    //--------------------------------------------------------------------------
-    // Section 4: Waveform preview (140px) + Diagnostics (60px)
-
-    area.removeFromTop(kGap);
-    m_waveformPreview->setBounds(area.removeFromTop(140));
-
-    area.removeFromTop(4);
-    m_diagnosticsLabel.setBounds(area.removeFromTop(60));
-
-    //--------------------------------------------------------------------------
     // Button row — §6.8 standardized layout:
     // Left: Preview | Bypass | Loop (Bypass/Loop disabled, see header comment)
     // Right: Cancel, Export (Export rightmost, primary action)
-
-    area.removeFromTop(kGap);
-    auto buttonRow = area.removeFromTop(ui::kButtonHeight);
-
     const int kBtnW   = ui::kButtonWidth;
     const int kBtnGap = ui::kButtonGap;
 
-    // Left side: Preview, Bypass, Loop
     m_previewPlaybackButton.setBounds(buttonRow.removeFromLeft(kBtnW));
     buttonRow.removeFromLeft(kBtnGap);
     m_bypassButton.setBounds(buttonRow.removeFromLeft(ui::kButtonWidthNarrow));
     buttonRow.removeFromLeft(kBtnGap);
     m_loopToggle.setBounds(buttonRow.removeFromLeft(60));
 
-    // Right side: Export (rightmost) then Cancel
     m_exportButton.setBounds(buttonRow.removeFromRight(kBtnW));
     buttonRow.removeFromRight(kBtnGap);
     m_cancelButton.setBounds(buttonRow.removeFromRight(kBtnW));
+
+    //--------------------------------------------------------------------------
+    // Settings columns
+
+    const int colW = (area.getWidth() - kColGap) / 2;
+    auto left = area.removeFromLeft(colW);
+    area.removeFromLeft(kColGap);
+    auto right = area;
+    juce::Rectangle<int>* column = &left;
+
+    auto section = [&](const juce::String& title)
+    {
+        column->removeFromTop(kGap);
+        m_sectionBands.push_back({ column->removeFromTop(kBandH), title });
+        column->removeFromTop(kGap);
+    };
+
+    // label | slider | value; returns what is left of the row
+    auto sliderRow = [&](juce::Label& lbl, juce::Slider& slider, juce::Label& val)
+    {
+        auto row = column->removeFromTop(kRowH);
+        lbl.setBounds(row.removeFromLeft(kLabelW));
+        slider.setBounds(row.removeFromLeft(kSliderW));
+        val.setBounds(row.removeFromLeft(kValueW));
+        return row;
+    };
+
+    // label | control (width 0 = rest of the row)
+    auto controlRow = [&](juce::Label& lbl, juce::Component& control, int width)
+    {
+        auto row = column->removeFromTop(kRowH);
+        lbl.setBounds(row.removeFromLeft(kLabelW));
+        control.setBounds(width > 0 ? row.removeFromLeft(width) : row);
+    };
+
+    //--- Left column ----------------------------------------------------------
+    section("AUTO-FIND LOOP POINTS");
+    {
+        auto row = column->removeFromTop(kRowH);
+        m_autoFindToggle.setBounds(row.removeFromLeft(220));
+        m_selectInEditorButton.setBounds(row.removeFromRight(130).reduced(0, 1));
+    }
+    sliderRow(m_minLengthLabel, m_minLengthSlider, m_minLengthValueLabel);
+    controlRow(m_candidateLabel, m_candidateCombo, 0);
+    controlRow(m_autoCrossfadeLabel, m_autoCrossfadeCombo, 140);
+    sliderRow(m_thresholdLabel, m_thresholdSlider, m_thresholdValueLabel);
+
+    section("LOOP SETTINGS");
+    sliderRow(m_loopCountLabel, m_loopCountSlider, m_loopCountValueLabel);
+    {
+        auto rest = sliderRow(m_crossfadeLenLabel, m_crossfadeLenSlider, m_crossfadeLenValueLabel);
+        rest.removeFromLeft(kGap);
+        m_crossfadeModeCombo.setBounds(rest.removeFromLeft(60));
+    }
+    sliderRow(m_maxCrossfadeLabel, m_maxCrossfadeSlider, m_maxCrossfadeValueLabel);
+    controlRow(m_crossfadeCurveLabel, m_crossfadeCurveCombo, 140);
+    m_zeroCrossingToggle.setBounds(column->removeFromTop(kRowH).removeFromLeft(200));
+    sliderRow(m_searchWindowLabel, m_searchWindowSlider, m_searchWindowValueLabel);
+
+    //--- Right column ---------------------------------------------------------
+    column = &right;
+
+    section("VARIATION SETTINGS");
+    sliderRow(m_offsetStepLabel, m_offsetStepSlider, m_offsetStepValueLabel);
+    sliderRow(m_shuffleSeedLabel, m_shuffleSeedSlider, m_shuffleSeedValueLabel);
+
+    section("SHEPARD TONE");
+    m_shepardEnable.setBounds(column->removeFromTop(kRowH).removeFromLeft(200));
+    sliderRow(m_shepardSemitonesLabel, m_shepardSemitonesSlider, m_shepardSemitonesValueLabel);
+    controlRow(m_shepardDirectionLabel, m_shepardDirectionCombo, 140);
+    controlRow(m_shepardRampLabel, m_shepardRampCombo, 140);
+    m_shepardConstraintLabel.setBounds(column->removeFromTop(kRowH).withTrimmedLeft(kLabelW));
+
+    section("OUTPUT");
+    {
+        auto row = column->removeFromTop(kRowH);
+        m_outputDirLabel.setBounds(row.removeFromLeft(kLabelW));
+        m_browseButton.setBounds(row.removeFromRight(80));
+        row.removeFromRight(kGap);
+        m_outputDirPathLabel.setBounds(row);
+    }
+    controlRow(m_suffixLabel, m_suffixEditor, 160);
+    controlRow(m_bitDepthLabel, m_bitDepthCombo, 100);
+    controlRow(m_filePreviewHeaderLabel, m_filePreviewLabel, 0);
 }
 
 //==============================================================================
@@ -794,6 +805,17 @@ LoopRecipe LoopingToolsDialog::buildRecipe() const
     recipe.shepardRampShape = (m_shepardRampCombo.getSelectedId() == 2) ?
         LoopRecipe::ShepardRampShape::Exponential : LoopRecipe::ShepardRampShape::Linear;
 
+    // Auto-Find settings (Shepard takes precedence; the toggles exclude each other)
+    recipe.autoFindEnabled = m_autoFindToggle.getToggleState() && !recipe.shepardEnabled;
+    recipe.autoFindMinLengthPercent = static_cast<float>(m_minLengthSlider.getValue());
+    switch (m_autoCrossfadeCombo.getSelectedId())
+    {
+        case 2:  recipe.autoCrossfade = LoopRecipe::AutoCrossfade::Always;     break;
+        case 3:  recipe.autoCrossfade = LoopRecipe::AutoCrossfade::Never;      break;
+        default: recipe.autoCrossfade = LoopRecipe::AutoCrossfade::WhenNeeded; break;
+    }
+    recipe.seamlessThresholdDb = static_cast<float>(m_thresholdSlider.getValue());
+
     return recipe;
 }
 
@@ -801,19 +823,14 @@ void LoopingToolsDialog::updatePreview()
 {
     auto recipe = buildRecipe();
 
-    LoopResult result;
-    if (recipe.shepardEnabled)
-        result = LoopEngine::createShepardLoop(m_audioBuffer, m_sampleRate,
-                                                m_selectionStart, m_selectionEnd, recipe);
-    else
-        result = LoopEngine::createLoop(m_audioBuffer, m_sampleRate,
-                                         m_selectionStart, m_selectionEnd, recipe);
+    LoopResult result = buildLoop(recipe, selectedCandidateIndex());
 
     if (result.success)
     {
         m_previewResult = result;
         m_waveformPreview->setBuffer(m_previewResult.loopBuffer);
         m_waveformPreview->setCrossfadeLength(result.crossfadeLengthSamples);
+        m_waveformPreview->setCrossfadeAtEnd(result.crossfadeAtEnd);
 
         // Build detailed diagnostics
         juce::String diag;
@@ -828,11 +845,26 @@ void LoopingToolsDialog::updatePreview()
         juce::String curveNames[] = { "linear", "equal power", "S-curve" };
         int curveIdx = static_cast<int>(recipe.crossfadeCurve);
         juce::String curveName = (curveIdx >= 0 && curveIdx < 3) ? curveNames[curveIdx] : "unknown";
-        diag += "Crossfade: " + juce::String(xfadeMs, 0) + "ms ("
-              + juce::String(result.crossfadeLengthSamples) + " samples), " + curveName + "\n";
+        if (result.autoFound && result.crossfadeLengthSamples == 0)
+            diag += "Crossfade: none (seam is already clean)\n";
+        else
+            diag += "Crossfade: " + juce::String(xfadeMs, 0) + "ms ("
+                  + juce::String(result.crossfadeLengthSamples) + " samples), " + curveName
+                  + (result.crossfadeAtEnd ? ", at loop end (no audio after it)" : "") + "\n";
 
-        // Zero-crossing
-        if (recipe.zeroCrossingEnabled)
+        // Auto-find summary replaces the zero-crossing line
+        if (result.autoFound)
+        {
+            const double startSec = (result.loopStartSample - m_selectionStart) / m_sampleRate;
+            const double endSec = (m_selectionEnd - result.loopEndSample) / m_sampleRate;
+            diag += "Auto-find: loop " + juce::String(selectedCandidateIndex() + 1) + " of "
+                  + juce::String((int)m_candidates.size())
+                  + ", starts " + juce::String(startSec, 3) + "s in, ends "
+                  + juce::String(endSec, 3) + "s before selection end; seam "
+                  + juce::String(result.seamErrorDb, 1) + " dB"
+                  + (result.zeroCrossingFound ? ", zero-crossing snapped" : "") + "\n";
+        }
+        else if (recipe.zeroCrossingEnabled)
         {
             if (result.zeroCrossingFound)
             {
@@ -972,22 +1004,27 @@ void LoopingToolsDialog::updateFilePreview()
     juce::String suffix   = m_suffixEditor.getText();
 
     juce::String preview;
+    const int count = exportCount(recipe);
 
-    if (recipe.loopCount <= 1)
+    if (recipe.autoFindEnabled && m_candidates.empty())
+    {
+        preview = "(no loop found in the selection)";
+    }
+    else if (count <= 1)
     {
         preview = baseName + suffix + ".wav";
     }
     else
     {
-        int limit = std::min(recipe.loopCount, 3);
+        int limit = std::min(count, 3);
         for (int i = 0; i < limit; ++i)
         {
             juce::String numStr = juce::String(1 + i).paddedLeft('0', 3);
             if (i > 0) preview += ", ";
             preview += baseName + suffix + "_" + numStr + ".wav";
         }
-        if (recipe.loopCount > 3)
-            preview += ", ...";
+        if (count > 3)
+            preview += ", ... (" + juce::String(count) + " files)";
     }
 
     m_filePreviewLabel.setText(preview, juce::dontSendNotification);
@@ -1020,16 +1057,10 @@ void LoopingToolsDialog::exportLoops()
         default: break;
     }
 
-    if (recipe.loopCount <= 1)
+    if (exportCount(recipe) <= 1)
     {
         // Single loop export
-        LoopResult result;
-        if (recipe.shepardEnabled)
-            result = LoopEngine::createShepardLoop(m_audioBuffer, m_sampleRate,
-                                                    m_selectionStart, m_selectionEnd, recipe);
-        else
-            result = LoopEngine::createLoop(m_audioBuffer, m_sampleRate,
-                                             m_selectionStart, m_selectionEnd, recipe);
+        LoopResult result = buildLoop(recipe, selectedCandidateIndex());
         if (!result.success)
         {
             juce::AlertWindow::showMessageBoxAsync(
@@ -1062,10 +1093,19 @@ void LoopingToolsDialog::exportLoops()
     }
     else
     {
-        // Multiple variation export
-        auto results = LoopEngine::createVariations(m_audioBuffer, m_sampleRate,
-                                                     m_selectionStart, m_selectionEnd,
-                                                     recipe);
+        // Multiple export: the best N auto-found loops, or offset variations
+        std::vector<LoopResult> results;
+        if (recipe.autoFindEnabled)
+        {
+            for (int i = 0; i < exportCount(recipe); ++i)
+                results.push_back(buildLoop(recipe, i));
+        }
+        else
+        {
+            results = LoopEngine::createVariations(m_audioBuffer, m_sampleRate,
+                                                   m_selectionStart, m_selectionEnd,
+                                                   recipe);
+        }
         int exported = 0;
 
         for (size_t i = 0; i < results.size(); ++i)
@@ -1169,7 +1209,10 @@ void LoopingToolsDialog::updateValueLabel(juce::Slider& slider, juce::Label& lab
 
 void LoopingToolsDialog::updateVariationControlsEnabled()
 {
-    const bool multiLoop = (m_loopCountSlider.getValue() > 1);
+    // With Auto-Find, Loop Count picks the best N found loops instead of
+    // offset variations, so the variation controls do not apply.
+    const bool multiLoop = (m_loopCountSlider.getValue() > 1)
+                        && !m_autoFindToggle.getToggleState();
 
     m_offsetStepLabel.setEnabled(multiLoop);
     m_offsetStepSlider.setEnabled(multiLoop);
@@ -1200,6 +1243,96 @@ void LoopingToolsDialog::updateShepardControlsEnabled()
     m_shepardRampLabel.setEnabled(enabled);
     m_shepardRampCombo.setEnabled(enabled);
     m_shepardConstraintLabel.setEnabled(enabled);
+}
+
+void LoopingToolsDialog::updateAutoFindControlsEnabled()
+{
+    const bool autoOn = m_autoFindToggle.getToggleState();
+    const bool shepardOn = m_shepardEnable.getToggleState();
+
+    // The two modes exclude each other: each toggle is locked while the other is on.
+    m_autoFindToggle.setEnabled(!shepardOn);
+    m_shepardEnable.setEnabled(!autoOn);
+
+    const bool active = autoOn && !shepardOn;
+    m_minLengthLabel.setEnabled(active);
+    m_minLengthSlider.setEnabled(active);
+    m_minLengthValueLabel.setEnabled(active);
+    m_candidateLabel.setEnabled(active);
+    m_candidateCombo.setEnabled(active && !m_candidates.empty());
+    m_autoCrossfadeLabel.setEnabled(active);
+    m_autoCrossfadeCombo.setEnabled(active);
+    m_selectInEditorButton.setEnabled(active && !m_candidates.empty()
+                                      && onSelectRangeRequested != nullptr);
+
+    const bool thresholdActive = active && m_autoCrossfadeCombo.getSelectedId() == 1;
+    m_thresholdLabel.setEnabled(thresholdActive);
+    m_thresholdSlider.setEnabled(thresholdActive);
+    m_thresholdValueLabel.setEnabled(thresholdActive);
+}
+
+void LoopingToolsDialog::refreshCandidates()
+{
+    auto recipe = buildRecipe();
+    m_candidates = LoopFinder::findCandidates(m_audioBuffer, m_sampleRate,
+                                              m_selectionStart, m_selectionEnd, recipe);
+
+    m_candidateCombo.clear(juce::dontSendNotification);
+    for (size_t i = 0; i < m_candidates.size(); ++i)
+    {
+        const auto& c = m_candidates[i];
+        const double lengthSec = (c.endSample - c.startSample) / m_sampleRate;
+        m_candidateCombo.addItem("#" + juce::String((int)i + 1) + "   "
+                                 + juce::String(lengthSec, 3) + " s   seam "
+                                 + juce::String(c.seamErrorDb, 1) + " dB",
+                                 (int)i + 1);
+    }
+
+    if (m_candidates.empty())
+        m_candidateCombo.setTextWhenNothingSelected("No loop found - lower Min Length");
+    else
+        m_candidateCombo.setSelectedId(1, juce::dontSendNotification);
+
+    updateAutoFindControlsEnabled();
+    updateFilePreview();
+    updatePreview();
+    schedulePreviewRebuild();
+}
+
+int LoopingToolsDialog::selectedCandidateIndex() const
+{
+    const int index = m_candidateCombo.getSelectedId() - 1;
+    return (index >= 0 && index < (int)m_candidates.size()) ? index : 0;
+}
+
+int LoopingToolsDialog::exportCount(const LoopRecipe& recipe) const
+{
+    if (recipe.autoFindEnabled)
+        return std::min(std::max(1, recipe.loopCount), (int)m_candidates.size());
+    return std::max(1, recipe.loopCount);
+}
+
+LoopResult LoopingToolsDialog::buildLoop(const LoopRecipe& recipe, int candidateIndex) const
+{
+    if (recipe.shepardEnabled)
+        return LoopEngine::createShepardLoop(m_audioBuffer, m_sampleRate,
+                                             m_selectionStart, m_selectionEnd, recipe);
+
+    if (recipe.autoFindEnabled)
+    {
+        if (candidateIndex < 0 || candidateIndex >= (int)m_candidates.size())
+        {
+            LoopResult none;
+            none.errorMessage = "No loop found in the selection. Try a lower Min Length "
+                                "or a longer selection.";
+            return none;
+        }
+        return LoopFinder::renderLoop(m_audioBuffer, m_sampleRate,
+                                      m_candidates[static_cast<size_t>(candidateIndex)], recipe);
+    }
+
+    return LoopEngine::createLoop(m_audioBuffer, m_sampleRate,
+                                  m_selectionStart, m_selectionEnd, recipe);
 }
 
 void LoopingToolsDialog::updateShepardConstraint()

@@ -886,6 +886,14 @@ void DSPController::showLoopingToolsDialog(Document* doc, juce::Component* /*par
         enginePtr->setPreviewMode(PreviewMode::DISABLED);
     };
 
+    // Auto-Find "Select in Editor": show the found loop as the selection.
+    dialog->onSelectRangeRequested = [loopLifeline, sampleRate](int64_t start, int64_t end)
+    {
+        if (auto* display = loopLifeline.getComponent())
+            display->setSelection(static_cast<double>(start) / sampleRate,
+                                  static_cast<double>(end) / sampleRate);
+    };
+
     juce::DialogWindow::LaunchOptions options;
     options.dialogTitle               = "Looping Tools";
     options.dialogBackgroundColour    = waveedit::ThemeManager::getInstance().getCurrent().panel;
